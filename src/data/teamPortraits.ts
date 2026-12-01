@@ -1,0 +1,14 @@
+import type { PortraitTeams } from '../lib/teamPortraits'
+
+/**
+ * Team of each portrait in src/assets/photos/team, by file number, teamleads first. Team ids as in openTeams, plus
+ * `board`. The page shows no names, so this file names none either.
+ */
+export const portraitTeams: PortraitTeams = {
+  board: ['03', '05'],
+  'ignite-relations': ['09', '14', '10', '20', '13', '01', '02'],
+  'ignite-marketing': ['11', '21', '07', '16', '19'],
+  'ignite-hr': ['15', '12', '08'],
+  'ignite-finance-legal': ['18', '06', '22', '04'],
+  'ignite-infrastructure': ['17'],
+}
