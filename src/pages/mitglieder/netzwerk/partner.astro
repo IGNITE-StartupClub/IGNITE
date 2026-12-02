@@ -1,8 +1,7 @@
 ---
-/** The former partner tab of the Netzwerk; the people database shows them with a filter now. */
-import { memberPagePath } from '../../../lib/memberAuth'
+import MemberPartnersPage from '../../../views/MemberPartnersPage.astro'
 
 export const prerender = false
-
-return Astro.redirect(`${memberPagePath('organisations', 'de')}?beziehung=partner`, 301)
 ---
+
+<MemberPartnersPage />

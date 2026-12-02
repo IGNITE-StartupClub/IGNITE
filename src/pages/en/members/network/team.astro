@@ -1,8 +1,7 @@
 ---
-/** The former team tab of the Netzwerk; the people database shows them with a filter now. */
-import { memberPagePath } from '../../../../lib/memberAuth'
+import MemberTeamPage from '../../../../views/MemberTeamPage.astro'
 
 export const prerender = false
-
-return Astro.redirect(`${memberPagePath('network', 'en')}?gruppe=member&ansicht=team`, 301)
 ---
+
+<MemberTeamPage />

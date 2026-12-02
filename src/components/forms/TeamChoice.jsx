@@ -5,7 +5,7 @@
  * Saves name and team through /api/members/profile, then loads the start page, which shows the dashboard. The photo is
  * the one of the mail signature and saves on its own in PhotoCropper, so cancelling this form does not undo it.
  * Props: copy (memberArea.home.teamChoice), photoCopy (PhotoCropper's copy), optional (the "(optional)" label), welcome,
- * name (greeting), teams ([{ id, name, text, icon }]), locked (team ids only admins assign, network.ts CRM_TEAMS), current ({ firstName, lastName, team, photo }), changing, homeUrl,
+ * name (greeting), teams ([{ id, name, text, icon }]), current ({ firstName, lastName, team, photo }), changing, homeUrl,
  * signatureUrl.
  */
 import React, { useState } from 'react'
@@ -19,19 +19,18 @@ const INPUT =
   'min-h-12 rounded-xl border border-border bg-card px-3.5 text-sm text-fg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus'
 const BUTTON = 'inline-flex min-h-12 items-center justify-center gap-2 rounded-button px-6 text-sm font-semibold'
 
-function TeamCard({ team, selected, onPick, locked, lockedHint }) {
+function TeamCard({ team, selected, onPick }) {
   return (
     <label
-      className={`relative flex min-h-[216px] flex-col ${locked ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} gap-4 rounded-card border bg-card p-5 text-fg transition-[transform,border-color,box-shadow] duration-300 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
+      className={`relative flex min-h-[216px] cursor-pointer flex-col gap-4 rounded-card border bg-card p-5 text-fg transition-[transform,border-color,box-shadow] duration-300 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus hover:-translate-y-0.5 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${
         selected ? 'border-primary shadow-[0_0_0_1px_var(--color-primary)]' : 'border-border hover:border-border-strong'
       }`}
     >
-      <input type="radio" name="team" value={team.id} checked={selected} onChange={onPick} disabled={locked} className="sr-only" />
+      <input type="radio" name="team" value={team.id} checked={selected} onChange={onPick} className="sr-only" />
       <img src={team.icon} alt="" width="52" height="52" className="block rounded-full" />
       <span className="flex flex-col gap-1.5">
         <span className="text-lg font-semibold leading-tight tracking-tight">{team.name}</span>
         <span className="text-sm text-fg-muted">{team.text}</span>
-        {locked && <span className="text-xs font-medium text-fg-muted">{lockedHint}</span>}
       </span>
       {selected && (
         <span aria-hidden="true" className="absolute right-4 top-4 inline-flex h-[26px] w-[26px] items-center justify-center rounded-full bg-primary text-primary-fg">
@@ -42,7 +41,7 @@ function TeamCard({ team, selected, onPick, locked, lockedHint }) {
   )
 }
 
-export default function TeamChoice({ copy, photoCopy, optional, welcome, name, teams, locked = [], current, changing, homeUrl, signatureUrl }) {
+export default function TeamChoice({ copy, photoCopy, optional, welcome, name, teams, current, changing, homeUrl, signatureUrl }) {
   const [team, setTeam] = useState(current.team)
   const [firstName, setFirstName] = useState(current.firstName)
   const [lastName, setLastName] = useState(current.lastName)
@@ -88,14 +87,7 @@ export default function TeamChoice({ copy, photoCopy, optional, welcome, name, t
         <legend className="sr-only">{copy.legend}</legend>
         <div className="grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))]">
           {teams.map((entry) => (
-            <TeamCard
-              key={entry.id}
-              team={entry}
-              selected={entry.id === team}
-              onPick={() => setTeam(entry.id)}
-              locked={locked.includes(entry.id)}
-              lockedHint={copy.locked}
-            />
+            <TeamCard key={entry.id} team={entry} selected={entry.id === team} onPick={() => setTeam(entry.id)} />
           ))}
         </div>
       </fieldset>
