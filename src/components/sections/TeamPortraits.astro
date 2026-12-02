@@ -1,0 +1,58 @@
+---
+/**
+ * Team portraits grouped by team: the board, then the teams in openTeams order, each with its name as a heading. The
+ * last team's grid ends with a tile that links to the join page.
+ * The photos carry no names, so they have an empty alt text and the team heading describes them.
+ * Props: none. Data: subscribePage, openTeams and memberArea.team.board via getCopy(), portraitTeams for the grouping.
+ */
+import { Image } from 'astro:assets'
+import Section from '../ui/Section.astro'
+import { getCopy } from '../../data/copy'
+import { localizePath, resolveLocale } from '../../lib/i18n'
+import { teamNames } from '../../data/openTeams'
+import { portraitTeams } from '../../data/teamPortraits'
+import { groupPortraits } from '../../lib/teamPortraits'
+import { BOARD_GROUP } from '../../lib/memberRoster'
+
+const locale = resolveLocale(Astro.currentLocale)
+const { subscribePage, openTeams, memberArea } = getCopy(locale)
+const photos = import.meta.glob<ImageMetadata>('../../assets/photos/team/*.jpg', { eager: true, import: 'default' })
+const names = { ...teamNames(openTeams), [BOARD_GROUP]: memberArea.team.board.name }
+const groups = groupPortraits(photos, portraitTeams, [BOARD_GROUP, ...openTeams.map(({ id }) => id)])
+---
+
+<Section spacing="xs" labelledby="page-title">
+  <h1 id="page-title" class="text-xl font-semibold">{subscribePage.teamHeading}</h1>
+  {
+    groups.map(({ id, portraits }, groupIndex) => (
+      <section aria-labelledby={`portraits-${id}`} class="mt-8 first-of-type:mt-6">
+        <h2 id={`portraits-${id}`} class="text-base font-semibold text-fg-muted">{names[id]}</h2>
+        <div class="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6">
+          {portraits.map((src) => (
+            <Image
+              src={src}
+              alt=""
+              widths={[200, src.width]}
+              sizes="(min-width: 1280px) 187px, (min-width: 1024px) 15vw, (min-width: 640px) 22vw, 30vw"
+              format="webp"
+              quality={82}
+              loading={groupIndex < 2 ? 'eager' : 'lazy'}
+              class="aspect-[6/7] w-full rounded-card object-cover"
+            />
+          ))}
+          {groupIndex === groups.length - 1 && (
+            <a
+              href={localizePath('/mitmachen', locale)}
+              class="surface-brand group col-span-2 flex flex-col justify-end gap-1 rounded-card p-4 hover:text-fg sm:p-6"
+            >
+              <span class="text-xl font-semibold">{subscribePage.joinPrompt}</span>
+              <span class="text-fg-muted">
+                {subscribePage.joinLink} <span aria-hidden="true" class="inline-block transition-transform group-hover:translate-x-1">→</span>
+              </span>
+            </a>
+          )}
+        </div>
+      </section>
+    ))
+  }
+</Section>

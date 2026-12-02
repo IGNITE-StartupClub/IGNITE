@@ -1,8 +1,7 @@
 ---
-/** The former alumni tab of the Netzwerk; the people database shows them with a filter now. */
-import { memberPagePath } from '../../../lib/memberAuth'
+import MemberAlumniPage from '../../../views/MemberAlumniPage.astro'
 
 export const prerender = false
-
-return Astro.redirect(`${memberPagePath('network', 'de')}?gruppe=alumni`, 301)
 ---
+
+<MemberAlumniPage />
