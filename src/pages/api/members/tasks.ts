@@ -3,6 +3,7 @@ export const prerender = false
 import type { APIRoute } from 'astro'
 import { isJsonRequest } from '../../../lib/memberAuth'
 import { saveName, saveTeam } from '../../../lib/members'
+import { isCrmTeam } from '../../../lib/network'
 import { reply } from '../../../lib/memberSession'
 import { addPrivateTask, removePrivateTask, restorePrivateTask, updatePrivateTask } from '../../../lib/privateTasksStore'
 import { loadTaskEvents } from '../../../lib/taskEvents'
@@ -264,6 +265,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
       case 'team': {
         const team = parseTeam(body.team)
         if (team === null) return invalid()
+        // The CRM teams carry rights in the Netzwerk, so only admins move someone into them (network.ts CRM_TEAMS).
+        if (team !== locals.member!.team && isCrmTeam(team) && actor.role !== 'admin') {
+          code = 'forbidden'
+          break
+        }
         await saveTeam(actor.email, team)
         code = 'ok'
         break
