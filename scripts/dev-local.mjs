@@ -158,8 +158,7 @@ async function seedExamples(database, memberIds) {
       memberSince: plain.memberSince ?? '',
       semester: plain.semester ?? null,
       semesterOn: now.toISOString().slice(0, 10),
-      vis: {},
-      consent: null,
+      publicLevel: 'hidden',
       entries: [],
       createdBy: memberId,
       createdAt: now,
@@ -183,9 +182,8 @@ async function seedExamples(database, memberIds) {
       organizationId: '',
       introducedBy: '',
       introducedOn: '',
-      nextDue: '',
-      vis: {},
-      consent: null,
+      contactShared: false,
+      publicLevel: 'hidden',
       entries: [],
       createdBy: admin,
       createdAt: now,
@@ -195,6 +193,10 @@ async function seedExamples(database, memberIds) {
       ...(kind === 'external' && { expiresAt: new Date(now.getTime() + 3 * 365 * 24 * 3600 * 1000) }),
       ...(kind === 'alumni' && { listedAt: now }),
       ...plain,
+      publicConsent:
+        plain.publicLevel && plain.publicLevel !== 'hidden'
+          ? { at: now, by: admin, note: seal(keys, 'Testdaten', PEOPLE, _id, 'publicConsent.note') }
+          : null,
     }
   }
 
@@ -225,22 +227,30 @@ async function seedExamples(database, memberIds) {
     },
     byHand(
       'external',
-      { firstName: 'Eva', lastName: 'Beispiel', headline: 'Leitung Firmenkunden', email: 'eva@example.com', phone: '+49 4131 000000', source: 'Testdaten: Pitch Night, will über Sponsoring sprechen', nextStep: 'Angebot schicken' },
+      {
+        firstName: 'Eva',
+        lastName: 'Beispiel',
+        headline: 'Leitung Firmenkunden',
+        email: 'eva@example.com',
+        phone: '+49 4131 000000',
+        source: 'Testdaten: Pitch Night, will über Sponsoring sprechen',
+        nextStep: 'Angebot schicken',
+        publicText: 'Leitet das Firmenkundengeschäft einer Sparkasse (Testdaten).',
+      },
       {
         organizationId: sparkasse,
-        relations: ['sponsor'],
+        relations: ['supporter'],
         tags: [tag('industries', 'Fintech')],
-        vis: { phone: 'board', email: 'leads' },
+        publicLevel: 'text',
         owners: [lead],
         introducedBy: `m-${lead}`,
         introducedOn: '2026-03-12',
-        nextDue: now.toISOString().slice(0, 10),
       },
     ),
     byHand(
       'external',
-      { firstName: 'Mara', lastName: 'Mentorin', headline: 'Community Lead', website: 'https://www.europeanmentorshipnetwork.com/', source: 'Testdaten: Partnerschaft EMN' },
-      { organizationId: emn, relations: ['partner', 'mentor'] },
+      { firstName: 'Mara', lastName: 'Mentorin', headline: 'Community Lead', email: 'mara@example.com', website: 'https://www.europeanmentorshipnetwork.com/', source: 'Testdaten: Partnerschaft EMN' },
+      { organizationId: emn, relations: ['partner', 'mentor'], contactShared: true },
     ),
     byHand(
       'alumni',

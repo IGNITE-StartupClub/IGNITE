@@ -198,6 +198,7 @@ const PAGES = {
   // The Netzwerk: everyone around IGNITE, and the organisations they belong to.
   network: { de: 'netzwerk', en: 'network' },
   organisations: { de: 'netzwerk/organisationen', en: 'network/organisations' },
+  networkEvents: { de: 'netzwerk/events', en: 'network/events' },
   tasks: { de: 'aufgaben', en: 'tasks' },
   storage: { de: 'ablage', en: 'files' },
   connections: { de: 'verbindungen', en: 'connections' },
@@ -242,7 +243,7 @@ export function isProtectedApiPath(pathname: string): boolean {
 export const isAdminPath = (pathname: string): boolean => isPage(pathname, ['admin', 'system', 'feedback'])
 
 /** The pages an alumni login may open: the Netzwerk with their own profile. Everything else sends them there. */
-export const isAlumniPath = (pathname: string): boolean => isPage(pathname, ['network', 'organisations', 'login'])
+export const isAlumniPath = (pathname: string): boolean => isPage(pathname, ['network', 'organisations', 'networkEvents', 'login'])
 
 // The endpoints an alumni login may use: the Netzwerk, their photo, signing out and website feedback. Tasks, search,
 // connections and the calendar feed stay closed, because they show the initiative's current work.

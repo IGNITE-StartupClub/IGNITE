@@ -1,7 +1,7 @@
 /**
  * Building blocks of the Netzwerk islands (NetworkDirectory, ProfileView, PersonForm, OrgViews): the avatar, a filter
- * button with a checkbox list in a popover, the tag picker that can add to the shared pool, a search picker for people
- * and the select of a field's visibility. Styles: ../forms.css plus Tailwind utilities.
+ * button with a checkbox list in a popover, the tag picker that can add to the shared pool
+ * and a search picker for people. Styles: ../forms.css plus Tailwind utilities.
  */
 import React, { useEffect, useId, useRef, useState } from 'react'
 import { Check, ChevronDown, Plus, X } from 'lucide-react'
@@ -10,15 +10,25 @@ import { fill } from '../memberUi'
 
 export const CARD = 'rounded-card border border-border bg-bg'
 export const SECTION_HEADING = 'text-xs font-semibold uppercase tracking-wider text-fg-muted'
-export const SOFT_BADGE = 'inline-flex items-center whitespace-nowrap rounded-full border border-border-strong px-2 py-0.5 text-xs text-fg-muted'
-export const STRONG_BADGE = 'inline-flex items-center whitespace-nowrap rounded-full bg-fg px-2 py-0.5 text-xs font-medium text-bg'
+export const SOFT_BADGE =
+  'inline-flex items-center whitespace-nowrap rounded-full border border-border-strong px-2 py-0.5 text-xs text-fg-muted'
+export const STRONG_BADGE =
+  'inline-flex items-center whitespace-nowrap rounded-full bg-fg px-2 py-0.5 text-xs font-medium text-bg'
 export const INPUT = 'input'
 
 /** Photo or initials; decorative, the name always stands next to it. */
 export function Avatar({ name, photo, size = 48 }) {
   const style = { width: size, height: size }
   return photo ? (
-    <img src={photo} alt="" width={size} height={size} loading="lazy" style={style} className="shrink-0 rounded-full object-cover" />
+    <img
+      src={photo}
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+      style={style}
+      className="shrink-0 rounded-full object-cover"
+    />
   ) : (
     <span
       aria-hidden="true"
@@ -60,7 +70,14 @@ export function Popover({ label, ariaLabel, className, panelClassName = 'w-72', 
 
   return (
     <>
-      <button ref={button} type="button" popoverTarget={id} aria-expanded={open} aria-label={ariaLabel} className={className}>
+      <button
+        ref={button}
+        type="button"
+        popoverTarget={id}
+        aria-expanded={open}
+        aria-label={ariaLabel}
+        className={className}
+      >
         {label}
       </button>
       <div
@@ -85,7 +102,8 @@ const FILTER_BUTTON =
 export function FilterMenu({ label, options, selected, onChange, copy }) {
   const [query, setQuery] = useState('')
   const active = selected.length > 0
-  const toggle = (value) => onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value])
+  const toggle = (value) =>
+    onChange(selected.includes(value) ? selected.filter((item) => item !== value) : [...selected, value])
   const needle = query.trim().toLocaleLowerCase('de')
   const shown = needle ? options.filter((option) => option.label.toLocaleLowerCase('de').includes(needle)) : options
   return (
@@ -113,8 +131,16 @@ export function FilterMenu({ label, options, selected, onChange, copy }) {
           )}
           {!shown.length && <p className="px-3 py-2 text-sm text-fg-muted">{copy.none}</p>}
           {shown.map((option) => (
-            <label key={option.value} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-bg-subtle">
-              <input type="checkbox" checked={selected.includes(option.value)} onChange={() => toggle(option.value)} className="h-4 w-4" />
+            <label
+              key={option.value}
+              className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm hover:bg-bg-subtle"
+            >
+              <input
+                type="checkbox"
+                checked={selected.includes(option.value)}
+                onChange={() => toggle(option.value)}
+                className="h-4 w-4"
+              />
               <span className="min-w-0 flex-1">{option.label}</span>
               {option.count !== undefined && <span className="text-xs text-fg-muted">{option.count}</span>}
             </label>
@@ -130,7 +156,12 @@ export function RemovableChip({ label, removeLabel, onRemove }) {
   return (
     <span className="inline-flex h-8 items-center gap-1 rounded-full border border-border-strong bg-bg-subtle pl-3 pr-1 text-sm">
       {label}
-      <button type="button" onClick={onRemove} aria-label={removeLabel} className="rounded-full border-0 p-1 text-fg-muted hover:bg-bg hover:text-fg">
+      <button
+        type="button"
+        onClick={onRemove}
+        aria-label={removeLabel}
+        className="rounded-full border-0 p-1 text-fg-muted hover:bg-bg hover:text-fg"
+      >
         <X aria-hidden="true" className="h-3.5 w-3.5" />
       </button>
     </span>
@@ -147,7 +178,9 @@ export function TagPicker({ category, categoryLabel, tags, value, onChange, onCr
   const pool = tags.filter((tag) => tag.category === category)
   const labels = Object.fromEntries(tags.map((tag) => [tag.id, tag.label]))
   const needle = query.trim().toLocaleLowerCase('de')
-  const shown = pool.filter((tag) => !value.includes(tag.id) && (!needle || tag.label.toLocaleLowerCase('de').includes(needle)))
+  const shown = pool.filter(
+    (tag) => !value.includes(tag.id) && (!needle || tag.label.toLocaleLowerCase('de').includes(needle)),
+  )
   const exact = pool.find((tag) => tag.label.toLocaleLowerCase('de') === needle)
 
   const create = async (close) => {
@@ -252,7 +285,9 @@ export function PersonPicker({ id, people, value, onChange, multiple = false, co
   const byId = Object.fromEntries(people.map((person) => [person.id, person]))
   const needle = query.trim().toLocaleLowerCase('de')
   const matches = needle
-    ? people.filter((person) => !chosen.includes(person.id) && person.name.toLocaleLowerCase('de').includes(needle)).slice(0, 8)
+    ? people
+        .filter((person) => !chosen.includes(person.id) && person.name.toLocaleLowerCase('de').includes(needle))
+        .slice(0, 8)
     : []
   const pick = (personId) => {
     onChange(multiple ? [...value, personId] : personId)
@@ -319,24 +354,29 @@ export function PersonPicker({ id, people, value, onChange, multiple = false, co
   )
 }
 
-/** The visibility of one field; `levels` are the allowed ones, `disabled` when the viewer cannot see the field. */
-export function LevelSelect({ value, levels, onChange, label, copy, disabled }) {
-  return (
-    <select
-      aria-label={label}
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(e.target.value)}
-      className="h-10 shrink-0 rounded-lg border border-border-strong bg-bg-subtle px-2 text-sm text-fg disabled:opacity-60 sm:w-48"
-    >
-      {levels.map((level) => (
-        <option key={level} value={level}>
-          {copy.levels[level]}
-        </option>
-      ))}
-    </select>
-  )
-}
-
 /** Check mark for pressed toggle chips inside forms. */
 export const CheckIcon = () => <Check aria-hidden="true" className="h-3.5 w-3.5" />
+
+/**
+ * Keeps an error in one window from taking the whole Netzwerk down: the child is dropped and `onError` closes it, so
+ * the overview stays usable. Without it React unmounts the island, which looked like being sent back to the page.
+ */
+export class Guard extends React.Component {
+  constructor(props) {
+    super(props)
+    this.state = { failed: false }
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error) {
+    console.error(error)
+    this.props.onError?.()
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children
+  }
+}

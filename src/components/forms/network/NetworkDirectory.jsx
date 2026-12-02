@@ -10,11 +10,12 @@
  * menu). Posts { action, ... } to /api/members/network and shows the state it answers; useLiveRefresh fetches changes
  * of others while the page is in use.
  * Props: copy (memberArea.network.directory), photoCopy and optional (PhotoCropper's copy), initialState
- * (networkState without revision), initialRevision, viewer ({ id, role, position }), view ('people' | 'orgs'),
- * teams ([{ id, name, division }]), paths ({ people, orgs }), locale, today (YYYY-MM-DD in Berlin).
+ * (networkState without revision), initialRevision, viewer
+ * ({ id, role, position }), view ('people' | 'orgs' | 'events'), teams ([{ id, name, division }]), paths
+ * ({ people, orgs, events }), locale, today (YYYY-MM-DD in Berlin). An open event is the hash #event-<id>.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Plus, SlidersHorizontal, Tags, UserRound, X } from 'lucide-react'
+import { Building2, CalendarDays, ChevronDown, Copy, Plus, SlidersHorizontal, Tags, UserRound, X } from 'lucide-react'
 import {
   byName,
   distinctValues,
@@ -22,20 +23,23 @@ import {
   filtersActive,
   groupPeople,
   GROUPINGS,
-  isDue,
+  careOf,
+  ORG_STATUSES,
   monthLabel,
   NO_FILTERS,
   OPEN_FOR,
   PERSON_KINDS,
   RELATIONS,
   TAG_CATEGORIES,
+  isCrm,
 } from '../../../lib/network'
 import { fetchNews, useLiveRefresh } from '../useLiveRefresh'
-import { Chip, fill, PRIMARY_BUTTON, SearchField, TOOL_BUTTON } from '../memberUi'
-import { Avatar, FilterMenu, RemovableChip, SOFT_BADGE, STRONG_BADGE } from './networkUi'
+import { Chip, fill, Menu, PRIMARY_BUTTON, SearchField, TOOL_BUTTON } from '../memberUi'
+import { Avatar, FilterMenu, Guard, RemovableChip, SOFT_BADGE, STRONG_BADGE } from './networkUi'
 import ProfileView, { ProfileActions } from './ProfileView.jsx'
 import PersonForm from './PersonForm.jsx'
 import { OrgBody, OrgCard, OrgForm, TagAdmin } from './OrgViews.jsx'
+import { EventBody, EventCard, EventForm } from './EventViews.jsx'
 import '../forms.css'
 
 const ERROR_CODES = ['invalid', 'unknown', 'forbidden', 'duplicate', 'error']
@@ -43,6 +47,7 @@ const HOVER_OPEN_MS = 400
 const HOVER_SWITCH_MS = 180
 const HOVER_CLOSE_MS = 280
 const OWN_PROFILE = 'profil'
+const EVENT_PREFIX = 'event-'
 const PREVIEW_WIDTH = 760
 
 const nameOfPerson = (person) => [person.firstName, person.lastName].filter(Boolean).join(' ')
@@ -69,18 +74,24 @@ function cardLines(person, lookups, copy) {
   }
   const work = [person.headline, org].filter(Boolean).join(' · ')
   if (person.kind === 'alumni') {
-    const years = person.igniteFrom || person.igniteTo ? `IGNITE ${[person.igniteFrom, person.igniteTo].filter(Boolean).join('–')}` : ''
+    const years =
+      person.igniteFrom || person.igniteTo
+        ? `IGNITE ${[person.igniteFrom, person.igniteTo].filter(Boolean).join('–')}`
+        : ''
     return [work, years || person.city]
   }
   return [work, person.city]
 }
+
+/** "31.01." for a Berlin day; the year is clear from the context of a two-month notice. */
+const shortDay = (day) => `${day.slice(8, 10)}.${day.slice(5, 7)}.`
 
 function PersonCard({ person, ctx, onEnter, onLeave, onPin }) {
   const { copy, lookups, today } = ctx
   const name = nameOfPerson(person)
   const [first, second] = cardLines(person, lookups, copy)
   const lead = person.kind === 'member' && (person.position === 'board' || person.position === 'teamlead')
-  const due = person.kind !== 'member' && isDue(person, today)
+  const care = careOf(person, today)
   return (
     <button
       type="button"
@@ -109,9 +120,20 @@ function PersonCard({ person, ctx, onEnter, onLeave, onPin }) {
             {copy.relations[relation]}
           </span>
         ))}
-        {due && <span className="inline-flex rounded-full border border-danger px-2 py-0.5 text-xs text-danger">{copy.filters.due}</span>}
+        {care.stale && (
+          <span className="inline-flex rounded-full border border-dashed border-border-strong px-2 py-0.5 text-xs text-fg-muted">
+            {copy.care.stale}
+          </span>
+        )}
+        {care.expiresOn && (
+          <span className="inline-flex rounded-full border border-danger px-2 py-0.5 text-xs text-danger">
+            {fill(copy.care.expires, { date: shortDay(care.expiresOn) })}
+          </span>
+        )}
         {person.kind === 'member' && person.memberSince && (
-          <span className="ml-auto text-xs text-fg-subtle">{fill(copy.since, { date: monthLabel(person.memberSince) })}</span>
+          <span className="ml-auto text-xs text-fg-subtle">
+            {fill(copy.since, { date: monthLabel(person.memberSince) })}
+          </span>
         )}
       </span>
     </button>
@@ -121,7 +143,12 @@ function PersonCard({ person, ctx, onEnter, onLeave, onPin }) {
 /** The hover preview beside its card; it measures itself once shown, so it never leaves the window. */
 function Preview({ anchor, children, onEnter, onLeave, label }) {
   const ref = useRef(null)
-  const [style, setStyle] = useState(() => ({ visibility: 'hidden', left: 0, top: 0, width: Math.min(PREVIEW_WIDTH, document.documentElement.clientWidth - 32) }))
+  const [style, setStyle] = useState(() => ({
+    visibility: 'hidden',
+    left: 0,
+    top: 0,
+    width: Math.min(PREVIEW_WIDTH, document.documentElement.clientWidth - 32),
+  }))
   useLayoutEffect(() => {
     const vw = document.documentElement.clientWidth
     const vh = window.innerHeight
@@ -148,17 +175,34 @@ function Preview({ anchor, children, onEnter, onLeave, label }) {
   )
 }
 
-export default function NetworkDirectory({ copy, photoCopy, optional, initialState, initialRevision, viewer, view, teams, paths, locale, today }) {
+export default function NetworkDirectory({
+  copy,
+  photoCopy,
+  optional,
+  initialState,
+  initialRevision,
+  viewer,
+  view,
+  teams,
+  paths,
+  locale,
+  today,
+}) {
   const [data, setData] = useState(initialState)
   const [filters, setFilters] = useState(NO_FILTERS)
   const [grouping, setGrouping] = useState('alpha')
   const [moreFilters, setMoreFilters] = useState(false)
   const [orgQuery, setOrgQuery] = useState('')
   const [orgRelations, setOrgRelations] = useState([])
+  const [orgStatuses, setOrgStatuses] = useState([])
+  const [orgGrouping, setOrgGrouping] = useState('alpha')
+  const [eventQuery, setEventQuery] = useState('')
+  const [mailNote, setMailNote] = useState('')
   const [route, setRoute] = useState('')
   const [preview, setPreview] = useState(null) // { id, anchor }
   const [editing, setEditing] = useState(null) // { key, person, kind, initialOrg }
   const [editingOrg, setEditingOrg] = useState(null) // { key, org }
+  const [editingEvent, setEditingEvent] = useState(null) // { key, event }
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
   const revision = useRef(initialRevision)
@@ -166,13 +210,18 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
   const timers = useRef({ open: 0, close: 0 })
   const profileDialog = useRef(null)
   const orgDialog = useRef(null)
+  const eventDialog = useRef(null)
   const personForm = useRef(null)
   const orgForm = useRef(null)
+  const eventForm = useRef(null)
   const tagAdmin = useRef(null)
-  const active = viewer.position !== 'alumni'
+  // The CRM teams add and keep contacts (network.ts isCrm); the server checks every action again.
+  const crm = isCrm(viewer)
 
   const lookups = useMemo(() => {
-    const people = Object.fromEntries(data.people.map((person) => [person.id, { ...person, name: nameOfPerson(person) }]))
+    const people = Object.fromEntries(
+      data.people.map((person) => [person.id, { ...person, name: nameOfPerson(person) }]),
+    )
     return {
       people,
       orgs: Object.fromEntries(data.orgs.map((org) => [org.id, org])),
@@ -211,6 +260,9 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
 
   const pinnedId = lookups.people[route] ? route : null
   const orgId = lookups.orgs[route] ? route : null
+  const events = data.events ?? []
+  const eventId = route.startsWith(EVENT_PREFIX) ? route.slice(EVENT_PREFIX.length) : null
+  const openEvent = eventId && events.find((event) => event.id === eventId)
   const me = data.people.find((person) => person.self)
 
   useEffect(() => {
@@ -224,6 +276,13 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
     if (orgId && !dialog.open) dialog.showModal()
     if (!orgId && dialog.open) dialog.close()
   }, [orgId])
+
+  useEffect(() => {
+    const dialog = eventDialog.current
+    if (!dialog) return
+    if (openEvent && !dialog.open) dialog.showModal()
+    if (!openEvent && dialog.open) dialog.close()
+  }, [openEvent])
 
   // #profil from the profile menu opens the own form once, then the address goes back to the page.
   useEffect(() => {
@@ -239,6 +298,9 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
   useEffect(() => {
     if (editingOrg) orgForm.current?.showModal()
   }, [editingOrg?.key])
+  useEffect(() => {
+    if (editingEvent) eventForm.current?.showModal()
+  }, [editingEvent?.key])
 
   // ---- Hover preview.
   const clear = (name) => window.clearTimeout(timers.current[name])
@@ -282,7 +344,7 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
     if (nextRevision) revision.current = nextRevision
   }
 
-  const run = async (body, { quiet = false, onError, closeProfile, closeOrg } = {}) => {
+  const run = async (body, { quiet = false, onError, closeProfile, closeOrg, closeEvent } = {}) => {
     sent.current += 1
     setBusy(true)
     if (!quiet) setResult(null)
@@ -302,7 +364,7 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
         return null
       }
       if (!quiet) setResult(code)
-      if (closeProfile || closeOrg) go(null)
+      if (closeProfile || closeOrg || closeEvent) go(null)
       return answer
     } catch (err) {
       console.error(err)
@@ -324,13 +386,19 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
 
   const startEdit = (person, kind, initialOrg) => {
     setResult(null)
-    setEditing({ key: Date.now(), person: person ?? null, kind: kind ?? person?.kind ?? null, initialOrg: initialOrg ?? '' })
+    setEditing({
+      key: Date.now(),
+      person: person ?? null,
+      kind: kind ?? person?.kind ?? null,
+      initialOrg: initialOrg ?? '',
+    })
   }
 
   const ctx = {
     copy,
     lookups,
     viewer,
+    crm,
     locale,
     today,
     run,
@@ -350,8 +418,21 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
     })),
     onOpenPerson: (id) => pin(id),
     onOpenOrg: (id) => go(id),
+    paths,
+    // The events a person was part of, newest first (the profile's Events section).
+    eventsOf: (personId) =>
+      events
+        .flatMap((event) =>
+          event.people.filter((link) => link.personId === personId).map((link) => ({ event, role: link.role })),
+        )
+        .sort((a, b) => b.event.day.localeCompare(a.event.day)),
+    onOpenEvent: view === 'events' ? (id) => go(`${EVENT_PREFIX}${id}`) : null,
     // The header shows the photo too; it follows with the next page load.
-    onPhoto: (path) => setData((state) => ({ ...state, people: state.people.map((person) => (person.self ? { ...person, photo: path } : person)) })),
+    onPhoto: (path) =>
+      setData((state) => ({
+        ...state,
+        people: state.people.map((person) => (person.self ? { ...person, photo: path } : person)),
+      })),
   }
 
   // ---- Filtering.
@@ -364,16 +445,26 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
     [data, today],
   )
   const shown = useMemo(() => filterPeople(data.people, filters, context), [data.people, filters, context])
-  const groups = useMemo(() => groupPeople(shown, grouping, teams.map((team) => team.id)), [shown, grouping, teams])
+  const groups = useMemo(
+    () =>
+      groupPeople(
+        shown,
+        grouping,
+        teams.map((team) => team.id),
+      ),
+    [shown, grouping, teams],
+  )
 
   const usage = useMemo(() => {
     const counts = {}
-    for (const item of [...data.people, ...data.orgs]) for (const tag of item.tags ?? []) counts[tag] = (counts[tag] ?? 0) + 1
+    for (const item of [...data.people, ...data.orgs])
+      for (const tag of item.tags ?? []) counts[tag] = (counts[tag] ?? 0) + 1
     return counts
   }, [data])
   const countBy = (pickValues) => {
     const counts = {}
-    for (const person of data.people) for (const value of pickValues(person)) if (value) counts[value] = (counts[value] ?? 0) + 1
+    for (const person of data.people)
+      for (const value of pickValues(person)) if (value) counts[value] = (counts[value] ?? 0) + 1
     return counts
   }
   const options = useMemo(() => {
@@ -385,36 +476,91 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
     const majorCounts = countBy((person) => [person.major])
     return {
       team: teams.map((team) => ({ value: team.id, label: team.name, count: teamCounts[team.id] ?? 0 })),
-      position: ['member', 'teamlead', 'board'].map((value) => ({ value, label: copy.positions[value], count: positionCounts[value] ?? 0 })),
-      major: distinctValues(data.people, (person) => person.major).map((value) => ({ value, label: value, count: majorCounts[value] })),
-      relation: RELATIONS.filter((value) => relationCounts[value]).map((value) => ({ value, label: copy.relations[value], count: relationCounts[value] })),
-      organization: data.orgs.filter((org) => orgCounts[org.id]).map((org) => ({ value: org.id, label: org.name, count: orgCounts[org.id] })),
-      openFor: OPEN_FOR.filter((value) => openForCounts[value]).map((value) => ({ value, label: copy.openFor[value], count: openForCounts[value] })),
+      position: ['member', 'teamlead', 'board'].map((value) => ({
+        value,
+        label: copy.positions[value],
+        count: positionCounts[value] ?? 0,
+      })),
+      major: distinctValues(data.people, (person) => person.major).map((value) => ({
+        value,
+        label: value,
+        count: majorCounts[value],
+      })),
+      relation: RELATIONS.filter((value) => relationCounts[value]).map((value) => ({
+        value,
+        label: copy.relations[value],
+        count: relationCounts[value],
+      })),
+      organization: data.orgs
+        .filter((org) => orgCounts[org.id])
+        .map((org) => ({ value: org.id, label: org.name, count: orgCounts[org.id] })),
+      openFor: OPEN_FOR.filter((value) => openForCounts[value]).map((value) => ({
+        value,
+        label: copy.openFor[value],
+        count: openForCounts[value],
+      })),
       tags: Object.fromEntries(
         TAG_CATEGORIES.map((category) => [
           category,
-          data.tags.filter((tag) => tag.category === category && usage[tag.id]).map((tag) => ({ value: tag.id, label: tag.label, count: usage[tag.id] })),
+          data.tags
+            .filter((tag) => tag.category === category && usage[tag.id])
+            .map((tag) => ({ value: tag.id, label: tag.label, count: usage[tag.id] })),
         ]),
       ),
     }
   }, [data, teams, usage, copy])
 
   const setFilter = (key) => (value) => setFilters((current) => ({ ...current, [key]: value }))
-  const setTagFilter = (category) => (value) => setFilters((current) => ({ ...current, tags: { ...current.tags, [category]: value } }))
+  const setTagFilter = (category) => (value) =>
+    setFilters((current) => ({ ...current, tags: { ...current.tags, [category]: value } }))
 
   /** Every active filter value as a chip that removes it. */
   const activeChips = [
-    ...filters.kinds.map((value) => ({ key: `k-${value}`, label: copy.kindsPlural[value], remove: () => setFilter('kinds')(filters.kinds.filter((v) => v !== value)) })),
-    ...filters.teams.map((value) => ({ key: `t-${value}`, label: lookups.teams[value]?.name ?? value, remove: () => setFilter('teams')(filters.teams.filter((v) => v !== value)) })),
-    ...filters.positions.map((value) => ({ key: `p-${value}`, label: copy.positions[value], remove: () => setFilter('positions')(filters.positions.filter((v) => v !== value)) })),
-    ...filters.majors.map((value) => ({ key: `m-${value}`, label: value, remove: () => setFilter('majors')(filters.majors.filter((v) => v !== value)) })),
-    ...filters.relations.map((value) => ({ key: `r-${value}`, label: copy.relations[value], remove: () => setFilter('relations')(filters.relations.filter((v) => v !== value)) })),
-    ...filters.organizations.map((value) => ({ key: `o-${value}`, label: lookups.orgs[value]?.name ?? '…', remove: () => setFilter('organizations')(filters.organizations.filter((v) => v !== value)) })),
-    ...filters.openFor.map((value) => ({ key: `f-${value}`, label: copy.openFor[value], remove: () => setFilter('openFor')(filters.openFor.filter((v) => v !== value)) })),
+    ...filters.kinds.map((value) => ({
+      key: `k-${value}`,
+      label: copy.kindsPlural[value],
+      remove: () => setFilter('kinds')(filters.kinds.filter((v) => v !== value)),
+    })),
+    ...filters.teams.map((value) => ({
+      key: `t-${value}`,
+      label: lookups.teams[value]?.name ?? value,
+      remove: () => setFilter('teams')(filters.teams.filter((v) => v !== value)),
+    })),
+    ...filters.positions.map((value) => ({
+      key: `p-${value}`,
+      label: copy.positions[value],
+      remove: () => setFilter('positions')(filters.positions.filter((v) => v !== value)),
+    })),
+    ...filters.majors.map((value) => ({
+      key: `m-${value}`,
+      label: value,
+      remove: () => setFilter('majors')(filters.majors.filter((v) => v !== value)),
+    })),
+    ...filters.relations.map((value) => ({
+      key: `r-${value}`,
+      label: copy.relations[value],
+      remove: () => setFilter('relations')(filters.relations.filter((v) => v !== value)),
+    })),
+    ...filters.organizations.map((value) => ({
+      key: `o-${value}`,
+      label: lookups.orgs[value]?.name ?? '…',
+      remove: () => setFilter('organizations')(filters.organizations.filter((v) => v !== value)),
+    })),
+    ...filters.openFor.map((value) => ({
+      key: `f-${value}`,
+      label: copy.openFor[value],
+      remove: () => setFilter('openFor')(filters.openFor.filter((v) => v !== value)),
+    })),
     ...Object.entries(filters.tags).flatMap(([category, values]) =>
-      (values ?? []).map((value) => ({ key: `g-${value}`, label: lookups.tags[value]?.label ?? '…', remove: () => setTagFilter(category)(values.filter((v) => v !== value)) })),
+      (values ?? []).map((value) => ({
+        key: `g-${value}`,
+        label: lookups.tags[value]?.label ?? '…',
+        remove: () => setTagFilter(category)(values.filter((v) => v !== value)),
+      })),
     ),
-    ...(filters.dueOnly ? [{ key: 'due', label: copy.filters.due, remove: () => setFilter('dueOnly')(false) }] : []),
+    ...(filters.careOnly
+      ? [{ key: 'care', label: copy.filters.care, remove: () => setFilter('careOnly')(false) }]
+      : []),
   ]
 
   const pinned = pinnedId && data.people.find((person) => person.id === pinnedId)
@@ -424,7 +570,22 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
     data.people
       .filter((person) => person.organizationId === id)
       .sort(byName)
-      .map((person) => ({ id: person.id, name: nameOfPerson(person), headline: person.headline, photo: person.photo }))
+      .map((person) => ({
+        id: person.id,
+        name: nameOfPerson(person),
+        headline: person.headline,
+        photo: person.photo,
+        mayEdit: person.mayEdit,
+      }))
+  // Who the CRM teams can assign to an organisation: contacts and alumni they keep, not yet in it. Members keep their
+  // own profile, so they are not offered.
+  const orgCandidates = (id) =>
+    ctx.people.filter(
+      (person) =>
+        person.kind !== 'member' &&
+        lookups.people[person.id]?.mayEdit &&
+        lookups.people[person.id]?.organizationId !== id,
+    )
 
   const resultMessage = result && (
     <p role="status" className={ERROR_CODES.includes(result) ? 'form-error' : 'form-success'}>
@@ -437,8 +598,55 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
   const shownOrgs = data.orgs.filter(
     (org) =>
       (!orgRelations.length || org.relations.some((relation) => orgRelations.includes(relation))) &&
-      (!orgNeedle || [org.name, org.city, org.about, org.partnership].some((value) => value?.toLocaleLowerCase('de').includes(orgNeedle))),
+      (!orgStatuses.length || orgStatuses.includes(org.status || 'none')) &&
+      (!orgNeedle ||
+        [org.name, org.city, org.about, org.partnership].some((value) =>
+          value?.toLocaleLowerCase('de').includes(orgNeedle),
+        )),
   )
+
+  // "Nach Stand" lists the organisations in the order of the cooperation, those without a status last.
+  const orgGroups =
+    orgGrouping === 'status'
+      ? [...ORG_STATUSES, 'none']
+          .map((status) => ({ key: status, orgs: shownOrgs.filter((org) => (org.status || 'none') === status) }))
+          .filter((group) => group.orgs.length)
+      : [{ key: 'all', orgs: shownOrgs }]
+  const statusCounts = {}
+  for (const org of data.orgs) statusCounts[org.status || 'none'] = (statusCounts[org.status || 'none'] ?? 0) + 1
+
+  // ---- Events tab.
+  const eventNeedle = eventQuery.trim().toLocaleLowerCase('de')
+  const shownEvents = events.filter(
+    (event) =>
+      !eventNeedle ||
+      [event.title, event.place, ...event.people.map((link) => lookups.people[link.personId]?.name)].some((value) =>
+        value?.toLocaleLowerCase('de').includes(eventNeedle),
+      ),
+  )
+  const eventGroups = [
+    {
+      key: 'upcoming',
+      events: shownEvents.filter((event) => event.day >= today).sort((a, b) => a.day.localeCompare(b.day)),
+    },
+    {
+      key: 'past',
+      events: shownEvents.filter((event) => event.day < today).sort((a, b) => b.day.localeCompare(a.day)),
+    },
+  ].filter((group) => group.events.length)
+
+  // ---- Mail addresses of the selection: only what the viewer sees (the server empties hidden ones).
+  const mails = [...new Set(shown.map((person) => person.email).filter(Boolean))]
+  const copyMails = async () => {
+    try {
+      await navigator.clipboard.writeText(mails.join('; '))
+      setMailNote(fill(copy.copyMails.copied, { count: mails.length }))
+    } catch (err) {
+      console.error(err)
+      setMailNote(copy.copyMails.failed)
+    }
+  }
+  useEffect(() => setMailNote(''), [filters])
 
   const actions = (
     <div className="flex flex-wrap gap-2">
@@ -448,17 +656,65 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
           {copy.myProfile}
         </button>
       )}
-      {active && view === 'people' && (
-        <button type="button" className={PRIMARY_BUTTON} onClick={() => startEdit(null)}>
-          <Plus aria-hidden="true" className="h-4 w-4" />
-          {copy.add}
-        </button>
-      )}
-      {active && view === 'orgs' && (
-        <button type="button" className={PRIMARY_BUTTON} onClick={() => setEditingOrg({ key: Date.now(), org: null })}>
-          <Plus aria-hidden="true" className="h-4 w-4" />
-          {copy.addOrg}
-        </button>
+      {crm && (
+        // People and organisations are added apart, each with a form of its own (decided 2026-12-02).
+        <Menu
+          className={PRIMARY_BUTTON}
+          label={
+            <>
+              <Plus aria-hidden="true" className="h-4 w-4" />
+              {copy.addMenu}
+              <ChevronDown aria-hidden="true" className="h-4 w-4" />
+            </>
+          }
+        >
+          {(close) => (
+            <div className="flex w-72 flex-col">
+              <button
+                type="button"
+                className="flex items-start gap-3 rounded-md border-0 px-3 py-2.5 text-left hover:bg-bg-subtle"
+                onClick={() => {
+                  close()
+                  startEdit(null)
+                }}
+              >
+                <UserRound aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <span className="block text-sm font-medium">{copy.addMenuPerson}</span>
+                  <span className="block text-xs text-fg-muted">{copy.addMenuPersonHint}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="flex items-start gap-3 rounded-md border-0 px-3 py-2.5 text-left hover:bg-bg-subtle"
+                onClick={() => {
+                  close()
+                  setEditingOrg({ key: Date.now(), org: null })
+                }}
+              >
+                <Building2 aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <span className="block text-sm font-medium">{copy.addMenuOrg}</span>
+                  <span className="block text-xs text-fg-muted">{copy.addMenuOrgHint}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                className="flex items-start gap-3 rounded-md border-0 px-3 py-2.5 text-left hover:bg-bg-subtle"
+                onClick={() => {
+                  close()
+                  setEditingEvent({ key: Date.now(), event: null })
+                }}
+              >
+                <CalendarDays aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>
+                  <span className="block text-sm font-medium">{copy.addMenuEvent}</span>
+                  <span className="block text-xs text-fg-muted">{copy.addMenuEventHint}</span>
+                </span>
+              </button>
+            </div>
+          )}
+        </Menu>
       )}
       {viewer.role === 'admin' && (
         <button type="button" className={TOOL_BUTTON} onClick={() => tagAdmin.current.showModal()}>
@@ -478,7 +734,11 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
               <SearchField label={copy.search} value={filters.query} onChange={setFilter('query')} />
               <label className="flex items-center gap-2 text-sm">
                 <span className="text-fg-muted">{copy.groupings.label}</span>
-                <select value={grouping} onChange={(e) => setGrouping(e.target.value)} className="h-10 rounded-lg border border-border-strong bg-bg-subtle px-2 text-sm">
+                <select
+                  value={grouping}
+                  onChange={(e) => setGrouping(e.target.value)}
+                  className="h-10 rounded-lg border border-border-strong bg-bg-subtle px-2 text-sm"
+                >
                   {GROUPINGS.map((value) => (
                     <option key={value} value={value}>
                       {copy.groupings[value]}
@@ -490,21 +750,52 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
             </div>
             <div className="flex flex-wrap items-center gap-2" role="group" aria-label={copy.filters.group}>
               {PERSON_KINDS.map((kind) => (
-                <Chip key={kind} pressed={filters.kinds.includes(kind)} onClick={() => setFilter('kinds')(filters.kinds.includes(kind) ? filters.kinds.filter((v) => v !== kind) : [...filters.kinds, kind])}>
+                <Chip
+                  key={kind}
+                  pressed={filters.kinds.includes(kind)}
+                  onClick={() =>
+                    setFilter('kinds')(
+                      filters.kinds.includes(kind) ? filters.kinds.filter((v) => v !== kind) : [...filters.kinds, kind],
+                    )
+                  }
+                >
                   {copy.kindsPlural[kind]}
                 </Chip>
               ))}
               <span aria-hidden="true" className="mx-1 h-6 w-px bg-border" />
-              <FilterMenu label={copy.filters.team} options={options.team} selected={filters.teams} onChange={setFilter('teams')} copy={copy.filters} />
-              <FilterMenu label={copy.filters.position} options={options.position} selected={filters.positions} onChange={setFilter('positions')} copy={copy.filters} />
-              <button type="button" aria-expanded={moreFilters} onClick={() => setMoreFilters(!moreFilters)} className="inline-flex h-9 items-center gap-1.5 rounded-full border-0 px-3 text-sm text-fg-muted hover:text-fg">
+              <FilterMenu
+                label={copy.filters.team}
+                options={options.team}
+                selected={filters.teams}
+                onChange={setFilter('teams')}
+                copy={copy.filters}
+              />
+              <FilterMenu
+                label={copy.filters.position}
+                options={options.position}
+                selected={filters.positions}
+                onChange={setFilter('positions')}
+                copy={copy.filters}
+              />
+              <button
+                type="button"
+                aria-expanded={moreFilters}
+                onClick={() => setMoreFilters(!moreFilters)}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full border-0 px-3 text-sm text-fg-muted hover:text-fg"
+              >
                 <SlidersHorizontal aria-hidden="true" className="h-4 w-4" />
                 {moreFilters ? copy.filters.fewer : copy.filters.more}
               </button>
             </div>
             {moreFilters && (
               <div className="flex flex-wrap items-center gap-2">
-                <FilterMenu label={copy.filters.major} options={options.major} selected={filters.majors} onChange={setFilter('majors')} copy={copy.filters} />
+                <FilterMenu
+                  label={copy.filters.major}
+                  options={options.major}
+                  selected={filters.majors}
+                  onChange={setFilter('majors')}
+                  copy={copy.filters}
+                />
                 {TAG_CATEGORIES.map((category) => (
                   <FilterMenu
                     key={category}
@@ -515,12 +806,30 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
                     copy={copy.filters}
                   />
                 ))}
-                <FilterMenu label={copy.filters.relation} options={options.relation} selected={filters.relations} onChange={setFilter('relations')} copy={copy.filters} />
-                <FilterMenu label={copy.filters.organization} options={options.organization} selected={filters.organizations} onChange={setFilter('organizations')} copy={copy.filters} />
-                <FilterMenu label={copy.filters.openFor} options={options.openFor} selected={filters.openFor} onChange={setFilter('openFor')} copy={copy.filters} />
-                {active && (
-                  <Chip pressed={filters.dueOnly} onClick={() => setFilter('dueOnly')(!filters.dueOnly)}>
-                    {copy.filters.due}
+                <FilterMenu
+                  label={copy.filters.relation}
+                  options={options.relation}
+                  selected={filters.relations}
+                  onChange={setFilter('relations')}
+                  copy={copy.filters}
+                />
+                <FilterMenu
+                  label={copy.filters.organization}
+                  options={options.organization}
+                  selected={filters.organizations}
+                  onChange={setFilter('organizations')}
+                  copy={copy.filters}
+                />
+                <FilterMenu
+                  label={copy.filters.openFor}
+                  options={options.openFor}
+                  selected={filters.openFor}
+                  onChange={setFilter('openFor')}
+                  copy={copy.filters}
+                />
+                {crm && (
+                  <Chip pressed={filters.careOnly} onClick={() => setFilter('careOnly')(!filters.careOnly)}>
+                    {copy.filters.care}
                   </Chip>
                 )}
               </div>
@@ -528,9 +837,18 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
             {activeChips.length > 0 && (
               <div className="flex flex-wrap items-center gap-2" aria-label={copy.filters.active} role="group">
                 {activeChips.map((chip) => (
-                  <RemovableChip key={chip.key} label={chip.label} removeLabel={fill(copy.filters.remove, { label: chip.label })} onRemove={chip.remove} />
+                  <RemovableChip
+                    key={chip.key}
+                    label={chip.label}
+                    removeLabel={fill(copy.filters.remove, { label: chip.label })}
+                    onRemove={chip.remove}
+                  />
                 ))}
-                <button type="button" onClick={() => setFilters({ ...NO_FILTERS, query: filters.query })} className="rounded-md border-0 px-2 py-1 text-sm text-accent-text hover:underline">
+                <button
+                  type="button"
+                  onClick={() => setFilters({ ...NO_FILTERS, query: filters.query })}
+                  className="text-accent-text rounded-md border-0 px-2 py-1 text-sm hover:underline"
+                >
                   {copy.filters.reset}
                 </button>
               </div>
@@ -541,7 +859,30 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
             <p className="text-sm text-fg-muted" aria-live="polite">
               {fill(copy.count, { shown: shown.length, total: data.people.length })}
             </p>
-            {resultMessage}
+            <div className="flex flex-wrap items-center gap-3">
+              {resultMessage}
+              {mailNote && (
+                <p role="status" className="text-sm text-fg-muted">
+                  {mailNote}
+                </p>
+              )}
+              <button
+                type="button"
+                className={TOOL_BUTTON}
+                disabled={!mails.length}
+                title={
+                  mails.length
+                    ? shown.length - mails.length > 0
+                      ? fill(copy.copyMails.hidden, { count: shown.length - mails.length })
+                      : undefined
+                    : copy.copyMails.none
+                }
+                onClick={copyMails}
+              >
+                <Copy aria-hidden="true" className="h-4 w-4" />
+                {fill(copy.copyMails.button, { count: mails.length })}
+              </button>
+            </div>
           </div>
 
           {shown.length === 0 ? (
@@ -556,7 +897,12 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
             </div>
           ) : (
             groups.map((group) => (
-              <section key={group.key} aria-label={group.key === 'all' ? undefined : (copy.groupNames[group.key] ?? lookups.teams[group.key]?.name)}>
+              <section
+                key={group.key}
+                aria-label={
+                  group.key === 'all' ? undefined : (copy.groupNames[group.key] ?? lookups.teams[group.key]?.name)
+                }
+              >
                 {group.key !== 'all' && (
                   <h2 className="mb-3 text-[20px] font-semibold">
                     {copy.groupNames[group.key] ?? lookups.teams[group.key]?.name ?? group.key}{' '}
@@ -574,23 +920,95 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
             ))
           )}
         </>
+      ) : view === 'events' ? (
+        <>
+          <div className="flex flex-col gap-3 rounded-card border border-border bg-bg p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <SearchField label={copy.events.search} value={eventQuery} onChange={setEventQuery} />
+              {actions}
+            </div>
+          </div>
+          {resultMessage}
+          {eventGroups.length === 0 ? (
+            <p className="rounded-card border border-dashed border-border-strong p-6 text-sm text-fg-muted">
+              {copy.events.empty}
+            </p>
+          ) : (
+            eventGroups.map((group) => (
+              <section key={group.key} aria-labelledby={`network-events-${group.key}`}>
+                <h2 id={`network-events-${group.key}`} className="mb-3 text-[20px] font-semibold">
+                  {copy.events[group.key]}{' '}
+                  <span className="text-sm font-normal text-fg-muted">({group.events.length})</span>
+                </h2>
+                <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                  {group.events.map((event) => (
+                    <li key={event.id}>
+                      <EventCard event={event} ctx={ctx} onOpen={(id) => go(`${EVENT_PREFIX}${id}`)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))
+          )}
+        </>
       ) : (
         <>
           <div className="flex flex-col gap-3 rounded-card border border-border bg-bg p-4">
             <div className="flex flex-wrap items-center gap-3">
               <SearchField label={copy.searchOrgs} value={orgQuery} onChange={setOrgQuery} />
+              <label className="flex items-center gap-2 text-sm">
+                <span className="text-fg-muted">{copy.orgGroupings.label}</span>
+                <select
+                  value={orgGrouping}
+                  onChange={(e) => setOrgGrouping(e.target.value)}
+                  className="h-10 rounded-lg border border-border-strong bg-bg-subtle px-2 text-sm"
+                >
+                  {['alpha', 'status'].map((value) => (
+                    <option key={value} value={value}>
+                      {copy.orgGroupings[value]}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {actions}
             </div>
+            <div className="flex flex-wrap gap-2" role="group" aria-label={copy.orgStatusLabel}>
+              {[...ORG_STATUSES, 'none']
+                .filter((status) => statusCounts[status])
+                .map((status) => (
+                  <Chip
+                    key={status}
+                    pressed={orgStatuses.includes(status)}
+                    onClick={() =>
+                      setOrgStatuses(
+                        orgStatuses.includes(status)
+                          ? orgStatuses.filter((v) => v !== status)
+                          : [...orgStatuses, status],
+                      )
+                    }
+                  >
+                    {status === 'none' ? copy.orgStatusNone : copy.orgStatuses[status]} ({statusCounts[status]})
+                  </Chip>
+                ))}
+            </div>
             <div className="flex flex-wrap gap-2" role="group" aria-label={copy.filters.relation}>
-              {RELATIONS.filter((relation) => data.orgs.some((org) => org.relations.includes(relation))).map((relation) => (
-                <Chip
-                  key={relation}
-                  pressed={orgRelations.includes(relation)}
-                  onClick={() => setOrgRelations(orgRelations.includes(relation) ? orgRelations.filter((v) => v !== relation) : [...orgRelations, relation])}
-                >
-                  {copy.relations[relation]}
-                </Chip>
-              ))}
+              {RELATIONS.filter((relation) => data.orgs.some((org) => org.relations.includes(relation))).map(
+                (relation) => (
+                  <Chip
+                    key={relation}
+                    pressed={orgRelations.includes(relation)}
+                    onClick={() =>
+                      setOrgRelations(
+                        orgRelations.includes(relation)
+                          ? orgRelations.filter((v) => v !== relation)
+                          : [...orgRelations, relation],
+                      )
+                    }
+                  >
+                    {copy.relations[relation]}
+                  </Chip>
+                ),
+              )}
             </div>
           </div>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -600,23 +1018,42 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
             {resultMessage}
           </div>
           {shownOrgs.length === 0 ? (
-            <p className="rounded-card border border-dashed border-border-strong p-6 text-sm text-fg-muted">{data.orgs.length ? copy.emptyOrgs : copy.emptyAllOrgs}</p>
+            <p className="rounded-card border border-dashed border-border-strong p-6 text-sm text-fg-muted">
+              {data.orgs.length ? copy.emptyOrgs : copy.emptyAllOrgs}
+            </p>
           ) : (
-            <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {shownOrgs.map((org) => (
-                <li key={org.id}>
-                  <OrgCard org={org} count={orgPeople(org.id).length} copy={copy} onOpen={(id) => go(id)} />
-                </li>
-              ))}
-            </ul>
+            orgGroups.map((group) => (
+              <section key={group.key} aria-labelledby={group.key === 'all' ? undefined : `network-orgs-${group.key}`}>
+                {group.key !== 'all' && (
+                  <h2 id={`network-orgs-${group.key}`} className="mb-3 text-[20px] font-semibold">
+                    {group.key === 'none' ? copy.orgStatusNone : copy.orgStatuses[group.key]}{' '}
+                    <span className="text-sm font-normal text-fg-muted">({group.orgs.length})</span>
+                  </h2>
+                )}
+                <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                  {group.orgs.map((org) => (
+                    <li key={org.id}>
+                      <OrgCard org={org} count={orgPeople(org.id).length} copy={copy} onOpen={(id) => go(id)} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))
           )}
         </>
       )}
 
       {previewed && !pinned && (
-        <Preview anchor={preview.anchor} onEnter={enterPreview} onLeave={leave} label={fill(copy.profile.label, { name: nameOfPerson(previewed) })}>
-          <ProfileView person={previewed} ctx={{ ...ctx, pinned: false }} headingId="network-preview-heading" />
-        </Preview>
+        <Guard key={previewed.id} onError={() => setPreview(null)}>
+          <Preview
+            anchor={preview.anchor}
+            onEnter={enterPreview}
+            onLeave={leave}
+            label={fill(copy.profile.label, { name: nameOfPerson(previewed) })}
+          >
+            <ProfileView person={previewed} ctx={{ ...ctx, pinned: false }} headingId="network-preview-heading" />
+          </Preview>
+        </Guard>
       )}
 
       <dialog
@@ -624,7 +1061,7 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
         aria-labelledby="network-profile-heading"
         onClose={() => pinnedId && go(null)}
         onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-        className="w-[min(60rem,calc(100vw-2rem))] max-h-[calc(100vh-2rem)] rounded-card border border-border bg-bg p-0 text-fg backdrop:bg-black/60"
+        className="max-h-[calc(100vh-2rem)] w-[min(60rem,calc(100vw-2rem))] rounded-card border border-border bg-bg p-0 text-fg backdrop:bg-black/60"
       >
         {pinned && (
           <div className="relative p-6">
@@ -636,12 +1073,14 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
             >
               <X aria-hidden="true" className="h-5 w-5" />
             </button>
-            <ProfileView
-              person={pinned}
-              ctx={{ ...ctx, pinned: true }}
-              headingId="network-profile-heading"
-              actions={<ProfileActions person={pinned} ctx={ctx} onEdit={() => startEdit(pinned)} />}
-            />
+            <Guard key={pinned.id} onError={() => setResult('error')}>
+              <ProfileView
+                person={pinned}
+                ctx={{ ...ctx, pinned: true }}
+                headingId="network-profile-heading"
+                actions={<ProfileActions person={pinned} ctx={ctx} onEdit={() => startEdit(pinned)} />}
+              />
+            </Guard>
             {resultMessage && <div className="mt-3">{resultMessage}</div>}
           </div>
         )}
@@ -652,52 +1091,131 @@ export default function NetworkDirectory({ copy, photoCopy, optional, initialSta
         aria-labelledby="network-org-heading"
         onClose={() => orgId && go(null)}
         onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
-        className="w-[min(48rem,calc(100vw-2rem))] max-h-[calc(100vh-2rem)] rounded-card border border-border bg-bg p-0 text-fg backdrop:bg-black/60"
+        className="max-h-[calc(100vh-2rem)] w-[min(48rem,calc(100vw-2rem))] rounded-card border border-border bg-bg p-0 text-fg backdrop:bg-black/60"
       >
         {openOrg && (
           <div className="relative p-6">
-            <button type="button" aria-label={copy.profile.close} onClick={() => orgDialog.current.close()} className="absolute right-4 top-4 rounded-md border-0 p-1 text-fg-muted hover:text-fg">
+            <button
+              type="button"
+              aria-label={copy.profile.close}
+              onClick={() => orgDialog.current.close()}
+              className="absolute right-4 top-4 rounded-md border-0 p-1 text-fg-muted hover:text-fg"
+            >
               <X aria-hidden="true" className="h-5 w-5" />
             </button>
-            <OrgBody
-              org={openOrg}
-              people={orgPeople(openOrg.id)}
-              ctx={ctx}
-              headingId="network-org-heading"
-              onEdit={() => setEditingOrg({ key: Date.now(), org: openOrg })}
-              onAddPerson={() => startEdit(null, 'external', openOrg.id)}
-            />
+            <Guard key={openOrg.id} onError={() => setResult('error')}>
+              <OrgBody
+                org={openOrg}
+                people={orgPeople(openOrg.id)}
+                candidates={orgCandidates(openOrg.id)}
+                ctx={ctx}
+                headingId="network-org-heading"
+                onEdit={() => setEditingOrg({ key: Date.now(), org: openOrg })}
+                onAddPerson={() => startEdit(null, 'external', openOrg.id)}
+              />
+            </Guard>
           </div>
         )}
       </dialog>
 
+      {view === 'events' && (
+        <dialog
+          ref={eventDialog}
+          aria-labelledby="network-event-heading"
+          onClose={() => eventId && go(null)}
+          onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
+          className="max-h-[calc(100vh-2rem)] w-[min(48rem,calc(100vw-2rem))] rounded-card border border-border bg-bg p-0 text-fg backdrop:bg-black/60"
+        >
+          {openEvent && (
+            <div className="relative p-6">
+              <button
+                type="button"
+                aria-label={copy.profile.close}
+                onClick={() => eventDialog.current.close()}
+                className="absolute right-4 top-4 rounded-md border-0 p-1 text-fg-muted hover:text-fg"
+              >
+                <X aria-hidden="true" className="h-5 w-5" />
+              </button>
+              <Guard key={openEvent.id} onError={() => setResult('error')}>
+                <EventBody
+                  event={openEvent}
+                  ctx={ctx}
+                  headingId="network-event-heading"
+                  onEdit={() => setEditingEvent({ key: Date.now(), event: openEvent })}
+                />
+              </Guard>
+              {resultMessage && <div className="mt-3">{resultMessage}</div>}
+            </div>
+          )}
+        </dialog>
+      )}
+
       {editing && (
-        <PersonForm
+        <Guard
           key={editing.key}
-          dialogRef={personForm}
-          person={editing.person}
-          kind={editing.kind}
-          initialOrg={editing.initialOrg}
-          ctx={ctx}
-          onClose={() => setEditing(null)}
-          onSaved={(id) => {
+          onError={() => {
             setEditing(null)
-            if (id && id !== pinnedId && !editing.person?.self) pin(id)
+            setResult('error')
           }}
-        />
+        >
+          <PersonForm
+            key={editing.key}
+            dialogRef={personForm}
+            person={editing.person}
+            initialOrg={editing.initialOrg}
+            ctx={ctx}
+            onClose={() => setEditing(null)}
+            onSaved={(id) => {
+              setEditing(null)
+              if (id && id !== pinnedId && !editing.person?.self) pin(id)
+            }}
+          />
+        </Guard>
       )}
       {editingOrg && (
-        <OrgForm
+        <Guard
           key={editingOrg.key}
-          dialogRef={orgForm}
-          org={editingOrg.org}
-          ctx={ctx}
-          onClose={() => setEditingOrg(null)}
-          onSaved={(id) => {
+          onError={() => {
             setEditingOrg(null)
-            if (id && id !== orgId) go(id)
+            setResult('error')
           }}
-        />
+        >
+          <OrgForm
+            key={editingOrg.key}
+            dialogRef={orgForm}
+            org={editingOrg.org}
+            ctx={ctx}
+            onClose={() => setEditingOrg(null)}
+            onSaved={(id) => {
+              setEditingOrg(null)
+              if (id && id !== orgId) go(id)
+            }}
+          />
+        </Guard>
+      )}
+      {editingEvent && (
+        <Guard
+          key={editingEvent.key}
+          onError={() => {
+            setEditingEvent(null)
+            setResult('error')
+          }}
+        >
+          <EventForm
+            key={editingEvent.key}
+            dialogRef={eventForm}
+            event={editingEvent.event}
+            ctx={ctx}
+            onClose={() => setEditingEvent(null)}
+            onSaved={(id) => {
+              setEditingEvent(null)
+              if (!id || id === eventId) return
+              // A new event opens on the Events tab; from the other tabs the page changes to it.
+              if (view === 'events') go(`${EVENT_PREFIX}${id}`)
+              else window.location.assign(`${paths.events}#${EVENT_PREFIX}${id}`)
+            }}
+          />
+        </Guard>
       )}
       {viewer.role === 'admin' && <TagAdmin dialogRef={tagAdmin} ctx={ctx} usage={usage} />}
     </div>

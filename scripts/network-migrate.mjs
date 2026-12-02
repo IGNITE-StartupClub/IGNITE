@@ -39,7 +39,8 @@ const PARTNERS = [
     name: 'European Mentorship Network',
     relations: ['partner', 'mentor'],
     website: 'https://www.europeanmentorshipnetwork.com/',
-    partnership: 'Kostenloses Mentoring mit Mentor:innen aus ganz Europa. Die IGNITE-Community hat dort einen eigenen Bereich.',
+    partnership:
+      'Kostenloses Mentoring mit Mentor:innen aus ganz Europa. Die IGNITE-Community hat dort einen eigenen Bereich.',
     partnershipUrl: 'https://www.europeanmentorshipnetwork.com/',
   },
 ]
@@ -70,7 +71,10 @@ try {
   const tags = db.collection('network_tags')
 
   // Members by address and by name, to turn addresses and "Zuständig" texts into member ids.
-  const members = await db.collection('members').find({}, { projection: { email: 1, firstName: 1, lastName: 1 } }).toArray()
+  const members = await db
+    .collection('members')
+    .find({}, { projection: { email: 1, firstName: 1, lastName: 1 } })
+    .toArray()
   const idOfEmail = new Map(members.map((member) => [member.email, member._id.toHexString()]))
   const idOfName = new Map(
     members
@@ -87,16 +91,32 @@ try {
       for (const label of labels) {
         await tags.updateOne(
           { _id: seedTagId(category, label) },
-          { $setOnInsert: { category, label, key: tagKey(label), createdBy: 'seed', createdAt: epoch, updatedAt: epoch } },
+          {
+            $setOnInsert: {
+              category,
+              label,
+              key: tagKey(label),
+              createdBy: 'seed',
+              createdAt: epoch,
+              updatedAt: epoch,
+            },
+          },
           { upsert: true },
         )
       }
     }
-    await db.collection('network_meta').updateOne({ _id: 'tagsSeeded' }, { $setOnInsert: { at: new Date() } }, { upsert: true })
+    await db
+      .collection('network_meta')
+      .updateOne({ _id: 'tagsSeeded' }, { $setOnInsert: { at: new Date() } }, { upsert: true })
   }
 
   // Organisations: existing ones by name, new ones collected here.
-  const orgByName = new Map((await orgs.find({}, { projection: { name: 1, relations: 1 } }).toArray()).map((org) => [org.name.toLowerCase(), org]))
+  const orgByName = new Map(
+    (await orgs.find({}, { projection: { name: 1, relations: 1 } }).toArray()).map((org) => [
+      org.name.toLowerCase(),
+      org,
+    ]),
+  )
   const newOrgs = []
   const orgFor = (name, relations, createdBy, at) => {
     const known = orgByName.get(name.toLowerCase())
@@ -104,7 +124,23 @@ try {
       known.relations = [...new Set([...(known.relations ?? []), ...relations])]
       return known._id
     }
-    const org = { _id: randomUUID(), name, relations, website: '', city: '', about: '', partnership: '', partnershipUrl: '', partnerSince: null, tags: [], createdBy, createdAt: at, updatedBy: createdBy, updatedAt: at, changedAt: at }
+    const org = {
+      _id: randomUUID(),
+      name,
+      relations,
+      website: '',
+      city: '',
+      about: '',
+      partnership: '',
+      partnershipUrl: '',
+      partnerSince: null,
+      tags: [],
+      createdBy,
+      createdAt: at,
+      updatedBy: createdBy,
+      updatedAt: at,
+      changedAt: at,
+    }
     orgByName.set(name.toLowerCase(), org)
     newOrgs.push(org)
     return org._id
@@ -112,7 +148,19 @@ try {
   for (const partner of PARTNERS) {
     if (!orgByName.has(partner.name.toLowerCase())) {
       const now = new Date()
-      const org = { _id: randomUUID(), city: '', about: '', partnerSince: null, tags: [], ...partner, createdBy: '', createdAt: now, updatedBy: '', updatedAt: now, changedAt: now }
+      const org = {
+        _id: randomUUID(),
+        city: '',
+        about: '',
+        partnerSince: null,
+        tags: [],
+        ...partner,
+        createdBy: '',
+        createdAt: now,
+        updatedBy: '',
+        updatedAt: now,
+        changedAt: now,
+      }
       orgByName.set(partner.name.toLowerCase(), org)
       newOrgs.push(org)
     }
@@ -132,7 +180,10 @@ try {
     const { firstName, lastName } = splitName(plain('name'))
     const createdBy = memberId(contact.createdBy)
     const organization = plain('organization')
-    const relations = (contact.flags ?? []).filter((flag) => ['partner', 'sponsor', 'startup', 'investor', 'speaker', 'university'].includes(flag))
+    const flags = contact.flags ?? []
+    // Organisation types go to the organisation, a person keeps only person roles (decided 2026-12-02).
+    const relations = flags.filter((flag) => ['partner', 'sponsor', 'startup', 'investor', 'university'].includes(flag))
+    const roles = flags.filter((flag) => ['investor', 'speaker'].includes(flag))
     const owner = plain('owner')
     const ownerId = owner ? idOfName.get(owner.toLowerCase()) : undefined
     const entries = (contact.entries ?? []).map((entry) => {
@@ -148,7 +199,14 @@ try {
     })
     if (owner && !ownerId) {
       const entryId = randomUUID()
-      entries.push({ id: entryId, type: 'note', date: contact.createdAt.toISOString().slice(0, 10), text: lock(`Zuständig laut altem CRM: ${owner}`, id, `entries.${entryId}.text`), by: '', at: contact.createdAt })
+      entries.push({
+        id: entryId,
+        type: 'note',
+        date: contact.createdAt.toISOString().slice(0, 10),
+        text: lock(`Zuständig laut altem CRM: ${owner}`, id, `entries.${entryId}.text`),
+        by: '',
+        at: contact.createdAt,
+      })
     }
     docs.push({
       _id: id,
@@ -158,18 +216,18 @@ try {
       lastName: lock(lastName, id, 'lastName'),
       headline: lock(plain('role'), id, 'headline'),
       organizationId: organization ? orgFor(organization, relations, createdBy, contact.createdAt) : '',
-      relations,
+      relations: roles,
       email: lock(plain('email'), id, 'email'),
       emailHash: contact.emailHash ?? null,
       phone: lock(plain('phone'), id, 'phone'),
       linkedin: lock(plain('linkedin'), id, 'linkedin'),
       source: lock(plain('source'), id, 'source'),
       nextStep: lock(plain('nextStep'), id, 'nextStep'),
-      nextDue: contact.nextDue ?? '',
       owners: ownerId ? [ownerId] : [],
       tags: [],
-      vis: {},
-      consent: null,
+      // The CRM showed every contact to every member; now mail and phone reach the CRM teams only until someone shares them.
+      contactShared: false,
+      publicLevel: 'hidden',
       entries,
       createdBy,
       createdAt: contact.createdAt,
@@ -205,9 +263,9 @@ try {
       igniteTo: person.igniteTo ?? null,
       openFor: person.help ?? [],
       tags: industry ? [seedTagId('industries', industry)] : [],
-      // The email of a profile that took no requests reached only admins and its creator; "Nicht anzeigen" keeps it there.
-      vis: { email: person.open ? 'members' : 'hidden' },
-      consent: null,
+      // A profile that took requests showed its email to every member; that stays shared.
+      contactShared: person.open === true,
+      publicLevel: 'hidden',
       listedAt: person.consentAt,
       entries: [],
       createdBy: memberId(person.createdBy),
@@ -218,14 +276,17 @@ try {
     })
   }
 
-  console.log(`People to add: ${docs.length} (${docs.filter((doc) => doc.kind === 'external').length} contacts, ${docs.filter((doc) => doc.kind === 'alumni').length} alumni), already there: ${skipped}`)
+  console.log(
+    `People to add: ${docs.length} (${docs.filter((doc) => doc.kind === 'external').length} contacts, ${docs.filter((doc) => doc.kind === 'alumni').length} alumni), already there: ${skipped}`,
+  )
   console.log(`Organisations to add: ${newOrgs.length} (${newOrgs.map((org) => org.name).join(', ') || '–'})`)
   if (!write) {
     console.log('Nothing written. Run again with --write.')
   } else {
     if (newOrgs.length) await orgs.insertMany(newOrgs)
     for (const org of orgByName.values()) {
-      if (!newOrgs.includes(org)) await orgs.updateOne({ _id: org._id }, { $set: { relations: org.relations, updatedAt: new Date() } })
+      if (!newOrgs.includes(org))
+        await orgs.updateOne({ _id: org._id }, { $set: { relations: org.relations, updatedAt: new Date() } })
     }
     if (docs.length) await people.insertMany(docs)
     console.log('Done. The old collections crm_contacts and alumni are still there; drop them once everything shows.')

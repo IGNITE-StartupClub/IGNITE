@@ -21,9 +21,44 @@ export const RELATIONS = [
   'university',
   'mentor',
   'press',
+  'professor',
+  'founder',
+  'supporter',
+  'initiative',
+  'association',
   'other',
 ] as const
 export type Relation = (typeof RELATIONS)[number]
+
+/**
+ * The roles a person can have (besides "Alumni"); company, startup, university and the like describe organisations
+ * only, a person belongs to one through `organizationId` (decided 2026-12-02).
+ */
+export const PERSON_RELATIONS: readonly Relation[] = [
+  'professor',
+  'founder',
+  'investor',
+  'mentor',
+  'speaker',
+  'supporter',
+  'press',
+  'other',
+]
+/** A person's stored roles without the organisation types that older records may still carry. */
+export const personRelations = (relations: readonly string[] | undefined): Relation[] =>
+  PERSON_RELATIONS.filter((relation) => relations?.includes(relation))
+/** The types of an organisation: companies, startups, initiatives, associations and groups, universities … */
+export const ORG_RELATIONS: readonly Relation[] = [
+  'company',
+  'startup',
+  'initiative',
+  'association',
+  'university',
+  'sponsor',
+  'partner',
+  'investor',
+  'other',
+]
 
 /** The tag categories. Members choose from the shared pool and may add to it (decided 2026-11-24). */
 export const TAG_CATEGORIES = ['interests', 'skills', 'hobbies', 'industries'] as const
@@ -66,7 +101,17 @@ export const SEED_TAGS: Record<TagCategory, string[]> = {
     'Brettspiele',
     'Sprachen lernen',
   ],
-  industries: ['Nachhaltigkeit', 'Fintech', 'Software & SaaS', 'Health', 'Hardware', 'Consulting', 'Handel & Konsum', 'Bildung', 'Medien'],
+  industries: [
+    'Nachhaltigkeit',
+    'Fintech',
+    'Software & SaaS',
+    'Health',
+    'Hardware',
+    'Consulting',
+    'Handel & Konsum',
+    'Bildung',
+    'Medien',
+  ],
 }
 
 /** A stable id for a seeded tag, so seeding twice finds it again: "seed-interests-grundung". */
@@ -109,34 +154,15 @@ export const DIVISIONS: Record<string, 'external' | 'internal'> = {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Visibility
+// Rights and visibility
 
 /**
- * Who sees a field, from the widest to the narrowest. `public` is only for the base fields and only takes effect with
- * a recorded consent; `hidden` ("Nicht anzeigen") leaves the field to the person and the admins.
+ * The teams that keep the contacts (decided 2026-12-02). Their members, the board, every teamlead and the admins add
+ * contacts, keep them current, see every contact detail and the CRM side of a contact (where we know them from, who
+ * looks after them, next steps, history). Only admins move someone into these teams (profile.ts, networkStore.ts).
  */
-export const LEVELS = ['public', 'members', 'leads', 'board', 'hidden'] as const
-export type Level = (typeof LEVELS)[number]
-const LEVEL_RANK: Record<Level, number> = { public: 0, members: 1, leads: 2, board: 3, hidden: 4 }
-
-/** Fields that may go on the public website once there is consent. */
-export const BASE_FIELDS = ['photo', 'headline', 'organizationId', 'ignite', 'igniteRole', 'engagement'] as const
-/** Ways to reach someone. */
-export const CONTACT_FIELDS = ['email', 'phone', 'linkedin', 'instagram', 'website'] as const
-/** Further information inside the network. */
-export const EXTRA_FIELDS = ['city', 'about', 'career', 'openFor', 'seeking'] as const
-export type VisibilityField = (typeof BASE_FIELDS)[number] | (typeof CONTACT_FIELDS)[number] | (typeof EXTRA_FIELDS)[number]
-export const VISIBILITY_FIELDS: readonly VisibilityField[] = [...BASE_FIELDS, ...CONTACT_FIELDS, ...EXTRA_FIELDS]
-
-/** The levels a field can take: the base fields may become public, contact data and extras stay internal. */
-export const levelsFor = (field: VisibilityField): readonly Level[] =>
-  (BASE_FIELDS as readonly string[]).includes(field) ? LEVELS : LEVELS.filter((level) => level !== 'public')
-
-/** Without a setting a field is visible to every signed-in member, as the concept fixes it for member profiles. */
-export const DEFAULT_LEVEL: Level = 'members'
-
-export const levelOf = (vis: Partial<Record<VisibilityField, Level>> | undefined, field: VisibilityField): Level =>
-  vis?.[field] ?? DEFAULT_LEVEL
+export const CRM_TEAMS = ['ignite-finance-legal', 'ignite-relations'] as const
+export const isCrmTeam = (team: string | undefined): boolean => (CRM_TEAMS as readonly string[]).includes(team ?? '')
 
 /** The positions of the members area; `alumni` is a former member with a login limited to the Netzwerk. */
 export type Position = 'member' | 'teamlead' | 'board' | 'alumni'
@@ -146,25 +172,31 @@ export interface Viewer {
   id: string
   role: 'member' | 'admin'
   position: Position
+  team?: string
 }
-
-/**
- * How far a viewer sees. Admins see everything, so the database stays tidy (decided 2026-11-24); the board sees
- * "Nur Vorstand", teamleads "Vorstand und Teamleads", members and alumni the rest. The position alone decides, the
- * profile shows no free text that could grant anything.
- */
-export function viewerRank(viewer: Pick<Viewer, 'role' | 'position'>): number {
-  if (viewer.role === 'admin') return 5
-  if (viewer.position === 'board') return LEVEL_RANK.board
-  if (viewer.position === 'teamlead') return LEVEL_RANK.leads
-  return LEVEL_RANK.members
-}
-
-export const mayView = (level: Level, viewer: Pick<Viewer, 'role' | 'position'>): boolean =>
-  viewerRank(viewer) >= LEVEL_RANK[level]
 
 /** Active members work in the initiative; alumni with a login only see the Netzwerk and keep their own profile. */
 export const isActive = (viewer: Pick<Viewer, 'position'>): boolean => viewer.position !== 'alumni'
+
+/** Whether the viewer keeps the contacts (CRM_TEAMS). The position and team decide, never a free text of the profile. */
+export const isCrm = (viewer: Pick<Viewer, 'role' | 'position' | 'team'>): boolean =>
+  viewer.role === 'admin' ||
+  (isActive(viewer) && (viewer.position === 'board' || viewer.position === 'teamlead' || isCrmTeam(viewer.team)))
+
+/**
+ * Mail and phone. Other members only see them when the profile shares them (`contactShared`, set by the person or
+ * whoever added them); a member's own profile always does, as the concept says. LinkedIn, Instagram and the website
+ * are visible to every signed-in member.
+ */
+export const PRIVATE_CONTACT = ['email', 'phone'] as const
+
+/**
+ * How someone may appear on the public website later: not at all, with the name, with the name and a short text of
+ * their own, or with everything meant for it (name, photo, position, organisation, text, time at IGNITE, LinkedIn).
+ * Mail and phone are never public.
+ */
+export const PUBLIC_LEVELS = ['hidden', 'name', 'text', 'full'] as const
+export type PublicLevel = (typeof PUBLIC_LEVELS)[number]
 
 // ---------------------------------------------------------------------------------------------------------------
 // Parsing
@@ -240,7 +272,9 @@ function month(value: unknown): Parsed<string> {
 function year(value: unknown): Parsed<number | null> {
   if (value === undefined || value === null || value === '') return null
   const number = typeof value === 'string' ? Number(value) : value
-  return Number.isInteger(number) && (number as number) >= 2000 && (number as number) <= 2100 ? (number as number) : INVALID
+  return Number.isInteger(number) && (number as number) >= 2000 && (number as number) <= 2100
+    ? (number as number)
+    : INVALID
 }
 
 function semester(value: unknown): Parsed<number | null> {
@@ -293,25 +327,11 @@ function answers(value: unknown): Parsed<Partial<Record<Question, string>>> {
   return result
 }
 
-function visibility(value: unknown): Parsed<Partial<Record<VisibilityField, Level>>> {
-  if (value === undefined) return {}
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return INVALID
-  const result: Partial<Record<VisibilityField, Level>> = {}
-  for (const [field, level] of Object.entries(value)) {
-    if (!VISIBILITY_FIELDS.includes(field as VisibilityField)) return INVALID
-    if (!levelsFor(field as VisibilityField).includes(level as Level)) return INVALID
-    result[field as VisibilityField] = level as Level
-  }
-  return result
+function choice<T extends string>(value: unknown, allowed: readonly T[]): Parsed<T> {
+  return allowed.includes(value as T) ? (value as T) : INVALID
 }
 
-/** Consent to the public website: { note } records it now, null withdraws it. */
-function consent(value: unknown): Parsed<{ note: string } | null> {
-  if (value === null) return null
-  if (typeof value !== 'object' || Array.isArray(value)) return INVALID
-  const note = text((value as Record<string, unknown>).note, 300)
-  return note === INVALID ? INVALID : { note }
-}
+const flag = (value: unknown): Parsed<boolean> => (typeof value === 'boolean' ? value : INVALID)
 
 /** Everything a person can carry. Which of it a form offers depends on the kind. */
 export interface PersonFields {
@@ -350,9 +370,16 @@ export interface PersonFields {
   introducedOn: string
   owners: string[]
   nextStep: string
-  nextDue: string
-  vis: Partial<Record<VisibilityField, Level>>
-  consent: { note: string } | null
+  /** People added by hand switch between a contact and an alumnus without a login. */
+  kind: 'external' | 'alumni'
+  /** Mail and phone visible to every member, not only to the CRM teams. */
+  contactShared: boolean
+  // Public website (later)
+  publicLevel: PublicLevel
+  /** The short text the public website shows from the level `text` on. */
+  publicText: string
+  /** How the consent was given, for people added by hand ("per Mail am …"). */
+  publicNote: string
 }
 
 type Parsers<T> = { [K in keyof T]: (value: unknown) => Parsed<T[K]> }
@@ -383,33 +410,84 @@ const PERSON_PARSERS: Parsers<PersonFields> = {
   career: (value) => lines(value, 10, 160),
   openFor: (value) => subset(value, OPEN_FOR),
   seeking: (value) => text(value, 300),
-  relations: (value) => subset(value, RELATIONS),
+  relations: (value) => subset(value, PERSON_RELATIONS),
   source: (value) => text(value, 500),
   introducedBy: id,
   introducedOn: day,
   owners: (value) => ids(value, 10),
   nextStep: (value) => text(value, 300),
-  nextDue: day,
-  vis: visibility,
-  consent,
+  kind: (value) => choice(value, ['external', 'alumni'] as const),
+  contactShared: flag,
+  publicLevel: (value) => choice(value, PUBLIC_LEVELS),
+  publicText: (value) => text(value, 500),
+  publicNote: (value) => text(value, 300),
 }
 
-/** The fields each kind of person has. Members keep team in their account; the CRM fields belong to externals. */
-const COMMON = ['firstName', 'lastName', 'headline', 'organizationId', 'city', 'tags', 'email', 'phone', 'linkedin', 'instagram', 'website', 'vis', 'consent'] as const
+/**
+ * The fields each kind of person has. Members keep their team in their account. People added by hand (contacts and
+ * alumni without a login) carry where they come from, their relationship to IGNITE and the CRM side; allowedPatch
+ * drops those for alumni with a login.
+ */
+const COMMON = [
+  'firstName',
+  'lastName',
+  'headline',
+  'organizationId',
+  'city',
+  'tags',
+  'email',
+  'phone',
+  'linkedin',
+  'instagram',
+  'website',
+  'publicLevel',
+  'publicText',
+  'publicNote',
+] as const
 const MEMBER_ONLY = ['team', 'memberSince', 'major', 'minor', 'semester', 'answers'] as const
-const ALUMNI_ONLY = ['igniteFrom', 'igniteTo', 'igniteRole', 'engagement', 'about', 'career', 'openFor', 'seeking', 'major', 'answers'] as const
-const EXTERNAL_ONLY = ['relations', 'about', 'source', 'introducedBy', 'introducedOn', 'owners', 'nextStep', 'nextDue'] as const
-/** Where someone came from and who looks after them: every kind, so a member can say who brought them in. */
-const ORIGIN = ['introducedBy', 'introducedOn'] as const
+const ALUMNI_ONLY = [
+  'igniteFrom',
+  'igniteTo',
+  'igniteRole',
+  'engagement',
+  'about',
+  'career',
+  'openFor',
+  'seeking',
+  'major',
+  'answers',
+  'contactShared',
+] as const
+const BY_HAND = [
+  'kind',
+  'relations',
+  'about',
+  'source',
+  'introducedBy',
+  'introducedOn',
+  'owners',
+  'nextStep',
+  'contactShared',
+] as const
 
 export const FIELDS_OF: Record<PersonKind, readonly (keyof PersonFields)[]> = {
-  member: [...COMMON, ...MEMBER_ONLY, ...ORIGIN],
-  alumni: [...COMMON, ...ALUMNI_ONLY, ...ORIGIN],
-  external: [...COMMON, ...EXTERNAL_ONLY],
+  member: [...COMMON, ...MEMBER_ONLY],
+  alumni: [...new Set<keyof PersonFields>([...COMMON, ...ALUMNI_ONLY, ...BY_HAND])],
+  external: [...COMMON, ...BY_HAND],
 }
 
-/** Fields only active members handle: the CRM side of a contact. Alumni with a login never get them. */
-export const CRM_FIELDS: readonly (keyof PersonFields)[] = ['source', 'owners', 'nextStep', 'nextDue']
+/** The CRM side of a person: only the CRM teams see and change it (isCrm), the logged entries included. */
+export const CRM_FIELDS: readonly (keyof PersonFields)[] = ['source', 'owners', 'nextStep']
+/** Fields that only people added by hand and alumni have, not active members. */
+export const BY_HAND_FIELDS: readonly (keyof PersonFields)[] = [
+  'kind',
+  'relations',
+  'source',
+  'introducedBy',
+  'introducedOn',
+  'owners',
+  'nextStep',
+]
 
 const fieldsOf = (input: unknown): Record<string, unknown> | null =>
   typeof input === 'object' && input !== null && !Array.isArray(input) ? (input as Record<string, unknown>) : null
@@ -443,13 +521,17 @@ export function parseNewPerson(input: unknown): { kind: 'external' | 'alumni'; f
   const { kind: _, listed, ...rest } = raw
   if (kind === 'alumni' && listed !== true) return null
   const fields = parsePersonPatch(rest, kind)
+  if (fields) delete fields.kind
   if (!fields || !fields.firstName) return null
   if (kind === 'external' && !fields.source) return null
   return { kind, fields }
 }
 
 /** The store checks this again after a patch, since the other year may only be known there. */
-export const validIgniteTime = ({ igniteFrom, igniteTo }: Partial<Pick<PersonFields, 'igniteFrom' | 'igniteTo'>>): boolean =>
+export const validIgniteTime = ({
+  igniteFrom,
+  igniteTo,
+}: Partial<Pick<PersonFields, 'igniteFrom' | 'igniteTo'>>): boolean =>
   igniteFrom == null || igniteTo == null || igniteTo >= igniteFrom
 
 export interface EntryFields {
@@ -467,10 +549,20 @@ export function parseEntry(input: unknown): EntryFields | null {
   return { type: raw.type as EntryFields['type'], date, text: body }
 }
 
+/** Where the cooperation with an organisation stands (decided 2026-12-02); '' when nobody set it. */
+export const ORG_STATUSES = ['idea', 'asked', 'talking', 'partner', 'paused'] as const
+export type OrgStatus = (typeof ORG_STATUSES)[number]
+
 export interface OrgFields {
   name: string
   relations: Relation[]
+  status: OrgStatus | ''
   website: string
+  /** The organisation's general address (info@…), not a person's; every member sees it. */
+  email: string
+  linkedin: string
+  instagram: string
+  founded: number | null
   city: string
   about: string
   /** The cooperation text of a partner: what IGNITE members get from it. */
@@ -484,7 +576,12 @@ export interface OrgFields {
 const ORG_PARSERS: Parsers<OrgFields> = {
   name: (value) => text(value, 120, true),
   relations: (value) => subset(value, RELATIONS),
+  status: (value) => (value === '' ? '' : choice(value, ORG_STATUSES)),
   website,
+  email,
+  linkedin,
+  instagram,
+  founded: year,
   city: (value) => text(value, 80),
   about: (value) => text(value, 1000),
   partnership: (value) => text(value, 2000),
@@ -508,6 +605,67 @@ export function parseOrg(input: unknown, create: boolean): Partial<OrgFields> | 
   return result as Partial<OrgFields>
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Events
+
+/** What a person was at an event (decided 2026-12-02). */
+export const EVENT_ROLES = ['speaker', 'jury', 'mentor', 'partner', 'guest', 'participant', 'orga'] as const
+export type EventRole = (typeof EVENT_ROLES)[number]
+
+/**
+ * An event of the Netzwerk. The CRM teams keep these by hand, apart from the Luma calendar, which the Netzwerk never
+ * reads (decided 2026-12-02): title and day are required, the rest is optional.
+ */
+export interface EventFields {
+  title: string
+  day: string
+  /** HH:MM or ''. */
+  time: string
+  place: string
+  /** A page about the event, e.g. its registration or a recap. */
+  url: string
+  about: string
+}
+
+const EVENT_PARSERS: Parsers<EventFields> = {
+  title: (value) => text(value, 120, true),
+  day,
+  time: (value) => {
+    const raw = text(value, 5)
+    return raw === INVALID || !raw || /^([01]\d|2[0-3]):[0-5]\d$/.test(raw) ? raw : INVALID
+  },
+  place: (value) => text(value, 120),
+  url: website,
+  about: (value) => text(value, 1000),
+}
+
+/** A whole event (`create`) or its changed fields; null when a field is unknown or invalid, or a new one lacks a day. */
+export function parseEvent(input: unknown, create: boolean): Partial<EventFields> | null {
+  const raw = fieldsOf(input)
+  if (!raw) return null
+  const result: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    if (!Object.hasOwn(EVENT_PARSERS, key) || value === undefined) return null
+    const parsed = EVENT_PARSERS[key as keyof EventFields](value)
+    if (parsed === INVALID) return null
+    result[key] = parsed
+  }
+  if (create ? !result.title || !result.day : !Object.keys(result).length) return null
+  if (!create && (('title' in result && !result.title) || ('day' in result && !result.day))) return null
+  return result as Partial<EventFields>
+}
+
+/** A person at an event: { eventId, personId, role }; null when anything is missing or unknown. */
+export function parseEventLink(input: unknown): { eventId: string; personId: string; role: EventRole } | null {
+  const raw = fieldsOf(input)
+  if (!raw) return null
+  const eventId = id(raw.eventId)
+  const personId = id(raw.personId)
+  const role = choice(raw.role, EVENT_ROLES)
+  if (eventId === INVALID || !eventId || personId === INVALID || !personId || role === INVALID) return null
+  return { eventId, personId, role }
+}
+
 /** A new tag: its category and a label of 2 to 40 characters. */
 export function parseTag(input: unknown): { category: TagCategory; label: string } | null {
   const raw = fieldsOf(input)
@@ -521,7 +679,7 @@ export function parseTag(input: unknown): { category: TagCategory; label: string
 export const tagKey = (label: string): string => label.trim().replace(/\s+/g, ' ').toLocaleLowerCase('de')
 
 // ---------------------------------------------------------------------------------------------------------------
-// Rights
+// Who may do what
 
 /** What the rules need to know of a stored person. */
 export interface PersonRights {
@@ -532,102 +690,107 @@ export interface PersonRights {
 }
 
 /**
- * Who changes a person: members and alumni with a login their own profile, admins every profile. Alumni without a
- * login are kept by admins, the board and whoever added them; external contacts by every active member, as the CRM
- * was. Alumni with a login change nothing but their own profile.
+ * Who changes a person: everyone their own profile, admins every profile, the CRM teams everyone added by hand and
+ * every alumnus, also with a login, because not every alumnus keeps their profile themselves (decided 2026-12-02).
+ * Active members keep their profile themselves.
  */
-export function mayEdit(person: PersonRights, viewer: Viewer): boolean {
-  if (viewer.role === 'admin' || person.memberId === viewer.id) return true
-  if (!isActive(viewer) || person.memberId) return false
-  if (person.kind === 'alumni') return viewer.position === 'board' || person.createdBy === viewer.id
-  return true
-}
+export const mayEdit = (person: PersonRights, viewer: Viewer): boolean =>
+  viewer.role === 'admin' ||
+  person.memberId === viewer.id ||
+  ((!person.memberId || person.kind === 'alumni') && isCrm(viewer))
+
+/** Only the CRM teams add people. */
+export const mayCreate = (viewer: Viewer): boolean => isCrm(viewer)
 
 /** Only people added by hand can be deleted, by admins and whoever added them. Accounts end on the admin page. */
 export const mayDelete = (person: PersonRights, viewer: Viewer): boolean =>
   !person.memberId && (viewer.role === 'admin' || person.createdBy === viewer.id)
 
 /**
- * Consent to the public website comes from the person. With a login only they give it (admins may withdraw it);
- * for people added by hand an active member records the consent they got, with a note on how.
+ * Who decides whether mail and phone are shared with every member and how someone appears on the public website.
+ * Active members decide for themselves; admins may only narrow it (unshare, take a profile off the website). Alumni
+ * decide for themselves too, but most never come back after leaving, so the CRM teams decide for them as well and
+ * record how the person agreed. People added by hand are kept by every CRM team, so they decide for them too, also
+ * when whoever added them has left (both decided 2026-12-02).
  */
-export const mayRecordConsent = (person: PersonRights, viewer: Viewer, withdraw: boolean): boolean =>
-  person.memberId ? person.memberId === viewer.id || (withdraw && viewer.role === 'admin') : mayEdit(person, viewer)
+export function mayDecide(person: PersonRights, viewer: Viewer, narrowing: boolean): boolean {
+  if (person.memberId === viewer.id) return true
+  if (person.memberId && person.kind === 'member') return narrowing && viewer.role === 'admin'
+  return isCrm(viewer)
+}
+
+/** Mail and phone: the person, the CRM teams, and everyone when shared; a member's own profile always shares. */
+export const seesContact = (person: PersonRights & { contactShared?: boolean }, viewer: Viewer): boolean =>
+  person.memberId === viewer.id || isCrm(viewer) || person.kind === 'member' || person.contactShared === true
 
 /**
- * The part of a patch the viewer may write. Fields they cannot see stay as they are: the island was sent them empty,
- * so a change from it would overwrite the stored value with nothing. A visibility can only be set for a field the
- * viewer sees. CRM fields are for active members only.
+ * The part of a patch the viewer may write. The CRM side is for the CRM teams; the kind only changes for people added
+ * by hand, and active members' profiles carry no origin or CRM side; sharing and the public website only for whoever
+ * decides (mayDecide). Mail and phone the viewer cannot see stay as they are, because the island was sent them empty.
  */
 export function allowedPatch(
   patch: Partial<PersonFields>,
-  stored: { vis: Partial<Record<VisibilityField, Level>> } & PersonRights,
+  stored: PersonRights & { contactShared?: boolean },
   viewer: Viewer,
 ): Partial<PersonFields> {
-  const own = stored.memberId === viewer.id
-  const sees = (field: VisibilityField) => own || mayView(levelOf(stored.vis, field), viewer)
   const result: Partial<PersonFields> = {}
   for (const [key, value] of Object.entries(patch) as [keyof PersonFields, unknown][]) {
-    if (CRM_FIELDS.includes(key) && !isActive(viewer)) continue
-    if (VISIBILITY_FIELDS.includes(key as VisibilityField) && !sees(key as VisibilityField)) continue
-    if (key === 'vis') {
-      const vis = Object.fromEntries(Object.entries(value as object).filter(([field]) => sees(field as VisibilityField)))
-      if (Object.keys(vis).length) result.vis = vis
-      continue
-    }
+    if (CRM_FIELDS.includes(key) && !isCrm(viewer)) continue
+    if (key === 'kind' && stored.memberId) continue
+    if (BY_HAND_FIELDS.includes(key) && stored.kind === 'member') continue
+    if ((PRIVATE_CONTACT as readonly string[]).includes(key) && !seesContact(stored, viewer)) continue
+    if (key === 'contactShared' && !mayDecide(stored, viewer, value === false)) continue
+    if (key === 'publicLevel' && !mayDecide(stored, viewer, value === 'hidden')) continue
+    if ((key === 'publicText' || key === 'publicNote') && !mayDecide(stored, viewer, false)) continue
     ;(result as Record<string, unknown>)[key] = value
   }
   return result
 }
 
-/** The field a value belongs to for visibility: both IGNITE years count as one entry "Zeit bei IGNITE". */
-export const visibilityFieldOf = (key: keyof PersonFields): VisibilityField | null => {
-  if (key === 'igniteFrom' || key === 'igniteTo') return 'ignite'
-  return VISIBILITY_FIELDS.includes(key as VisibilityField) ? (key as VisibilityField) : null
-}
-
 /**
- * Cuts a person down to what the viewer may see. Every field above the viewer's level is emptied and named in
- * `locked` with its level, so the island can say whom to ask; CRM fields leave for alumni viewers. The person and the
- * admins see everything. Runs on the server, so hidden values never reach the browser.
+ * Cuts a person down to what the viewer may see: mail and phone empty unless shared (`contactLocked` says there is
+ * something to ask for), the CRM side and the history only for the CRM teams. Runs on the server, so hidden values
+ * never reach the browser.
  */
-export function viewFor<T extends Partial<PersonFields> & PersonRights & { vis: Partial<Record<VisibilityField, Level>> }>(
+export function viewFor<T extends Omit<Partial<PersonFields>, 'kind'> & PersonRights & { entries?: unknown[] }>(
   person: T,
   viewer: Viewer,
-): T & { locked: Partial<Record<VisibilityField, Level>> } {
-  const own = person.memberId === viewer.id
+): T & { contactLocked: boolean } {
   const copy = { ...person } as Record<string, unknown>
-  const locked: Partial<Record<VisibilityField, Level>> = {}
-  for (const key of Object.keys(person) as (keyof PersonFields)[]) {
-    const field = visibilityFieldOf(key)
-    if (!field || own) continue
-    const level = levelOf(person.vis, field)
-    if (mayView(level, viewer)) continue
-    const value = copy[key]
-    if (value !== '' && value !== null && !(Array.isArray(value) && !value.length)) locked[field] = level
-    copy[key] = Array.isArray(value) ? [] : typeof value === 'number' || value === null ? null : ''
+  let contactLocked = false
+  if (!seesContact(person, viewer)) {
+    for (const key of PRIVATE_CONTACT) {
+      if (copy[key]) contactLocked = true
+      copy[key] = ''
+    }
   }
-  if (!isActive(viewer)) for (const key of [...CRM_FIELDS, 'entries']) delete copy[key]
-  return { ...(copy as T), locked }
+  if (!isCrm(viewer)) for (const key of [...CRM_FIELDS, 'entries']) delete copy[key]
+  return { ...(copy as T), contactLocked }
 }
 
 /**
- * What the public website may show of a person, for the planned public alumni pages: nothing without consent, and
- * with it only the base fields set to "Öffentlich", plus the name. Contact data and extras never leave.
+ * What the public website may show of a person, for the planned public pages. Nothing while the level is `hidden`;
+ * `name` the name, `text` also the public text, `full` also photo, position, organisation, time and role at IGNITE
+ * and LinkedIn. Mail and phone never leave.
  */
-export function publicView(person: Partial<PersonFields> & { vis: Partial<Record<VisibilityField, Level>>; consentAt: string | null }) {
-  if (!person.consentAt) return null
-  const shows = (field: VisibilityField) => levelOf(person.vis, field) === 'public'
+export function publicView(person: Partial<PersonFields> & { publicLevel?: PublicLevel }) {
+  const level = person.publicLevel ?? 'hidden'
+  if (level === 'hidden') return null
+  const name = { firstName: person.firstName ?? '', lastName: person.lastName ?? '' }
+  if (level === 'name') return { level, ...name }
+  const text = { publicText: person.publicText ?? '' }
+  if (level === 'text') return { level, ...name, ...text }
   return {
-    firstName: person.firstName ?? '',
-    lastName: person.lastName ?? '',
-    photo: shows('photo'),
-    headline: shows('headline') ? (person.headline ?? '') : '',
-    organizationId: shows('organizationId') ? (person.organizationId ?? '') : '',
-    igniteFrom: shows('ignite') ? (person.igniteFrom ?? null) : null,
-    igniteTo: shows('ignite') ? (person.igniteTo ?? null) : null,
-    igniteRole: shows('igniteRole') ? (person.igniteRole ?? '') : '',
-    engagement: shows('engagement') ? (person.engagement ?? '') : '',
+    level,
+    ...name,
+    ...text,
+    photo: true,
+    headline: person.headline ?? '',
+    organizationId: person.organizationId ?? '',
+    igniteFrom: person.igniteFrom ?? null,
+    igniteTo: person.igniteTo ?? null,
+    igniteRole: person.igniteRole ?? '',
+    linkedin: person.linkedin ?? '',
   }
 }
 
@@ -655,11 +818,111 @@ export const monthLabel = (value: string): string => (value ? `${value.slice(5, 
 
 /** "24.11.2026" for an ISO date, in Berlin. */
 export const dateLabel = (iso: string): string =>
-  new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' }).format(new Date(iso))
+  new Intl.DateTimeFormat('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'Europe/Berlin',
+  }).format(new Date(iso))
 
-/** A contact whose next step is due today or earlier. `today` is YYYY-MM-DD in Berlin. */
-export const isDue = (person: Partial<Pick<PersonFields, 'nextStep' | 'nextDue'>>, today: string): boolean =>
-  !!person.nextStep && !!person.nextDue && person.nextDue <= today
+/** A Berlin day moved by whole months; the day of month is clamped (31 March minus one month is 28 or 29 February). */
+export function addMonths(day: string, months: number): string {
+  const [year, month, date] = day.split('-').map(Number)
+  const target = new Date(Date.UTC(year, month - 1 + months, 1))
+  const last = new Date(Date.UTC(target.getUTCFullYear(), target.getUTCMonth() + 1, 0)).getUTCDate()
+  target.setUTCDate(Math.min(date, last))
+  return target.toISOString().slice(0, 10)
+}
+
+export const addDays = (day: string, days: number): string =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10)
+
+/** Six months without a logged contact count as dormant (decided 2026-12-02). */
+export const STALE_MONTHS = 6
+/** The automatic deletion of an external contact shows two months ahead (decided 2026-12-02). */
+export const EXPIRY_NOTICE_DAYS = 60
+
+/**
+ * The small care notes of a contact or alumnus for the CRM teams: `stale` when the last logged contact (or, without
+ * one, the day the person was added) lies six months back or more, `expiresOn` the day of the automatic deletion when it
+ * is at most two months away. Members get neither; the server sends `lastContact` and `expiresOn` only to the CRM
+ * teams, so for everyone else both stay empty.
+ */
+export function careOf(
+  person: { kind: PersonKind; lastContact?: string; expiresOn?: string },
+  today: string,
+): { stale: boolean; expiresOn: string } {
+  if (person.kind === 'member') return { stale: false, expiresOn: '' }
+  const stale = !!person.lastContact && person.lastContact <= addMonths(today, -STALE_MONTHS)
+  const expiresOn = person.expiresOn && person.expiresOn <= addDays(today, EXPIRY_NOTICE_DAYS) ? person.expiresOn : ''
+  return { stale, expiresOn }
+}
+
+export const needsCare = (person: Parameters<typeof careOf>[0], today: string): boolean => {
+  const care = careOf(person, today)
+  return care.stale || !!care.expiresOn
+}
+
+const simple = (value: string) =>
+  value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase('de')
+    .replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+
+/**
+ * People who may be the one being entered: the same last name with a first name that matches or starts the same (Anna
+ * / Anne, Max / Maximilian), or the same name the other way round. At most three, the closest first; `except` is the
+ * person being edited.
+ */
+export function similarPeople<T extends { id: string; firstName: string; lastName: string }>(
+  firstName: string,
+  lastName: string,
+  people: T[],
+  except = '',
+): T[] {
+  const first = simple(firstName)
+  const last = simple(lastName)
+  if (first.length < 2 || last.length < 2) return []
+  const near = (a: string, b: string) =>
+    a === b || (Math.min(a.length, b.length) >= 3 && (a.startsWith(b) || b.startsWith(a)))
+  const score = (person: T) => {
+    const f = simple(person.firstName)
+    const l = simple(person.lastName)
+    if (f === first && l === last) return 3
+    if (l === last && near(f, first)) return 2
+    if (f === last && l === first) return 1
+    return 0
+  }
+  return people
+    .filter((person) => person.id !== except)
+    .map((person) => ({ person, score: score(person) }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3)
+    .map(({ person }) => person)
+}
+
+const LEGAL_FORMS = /\b(gmbh|ag|ug|mbh|kg|ohg|ev|e v|gbr|se|co|inc|ltd|llc|haftungsbeschrankt)\b/g
+
+/** Organisations whose name matches without legal form and punctuation, or contains the other ("EMN e.V." / "EMN"). */
+export function similarOrgs<T extends { id: string; name: string }>(name: string, orgs: T[], except = ''): T[] {
+  const key = (value: string) => simple(value).replace(LEGAL_FORMS, ' ').replace(/\s+/g, ' ').trim()
+  const wanted = key(name)
+  if (wanted.length < 3) return []
+  return orgs
+    .filter((org) => {
+      if (org.id === except) return false
+      const other = key(org.name)
+      return (
+        other === wanted ||
+        (Math.min(other.length, wanted.length) >= 4 && (other.includes(wanted) || wanted.includes(other)))
+      )
+    })
+    .slice(0, 3)
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Listing
@@ -679,12 +942,15 @@ export interface ListedPerson {
   relations?: Relation[]
   tags?: string[]
   openFor?: string[]
-  nextStep?: string
-  nextDue?: string
+  lastContact?: string
+  expiresOn?: string
 }
 
 /** Alphabetical by first name, then last name (concept section 2); no ranking by team or function. */
-export const byName = (a: Pick<ListedPerson, 'firstName' | 'lastName'>, b: Pick<ListedPerson, 'firstName' | 'lastName'>): number =>
+export const byName = (
+  a: Pick<ListedPerson, 'firstName' | 'lastName'>,
+  b: Pick<ListedPerson, 'firstName' | 'lastName'>,
+): number =>
   a.firstName.localeCompare(b.firstName, 'de', { sensitivity: 'base' }) ||
   a.lastName.localeCompare(b.lastName, 'de', { sensitivity: 'base' })
 
@@ -702,7 +968,8 @@ export interface PersonFilters {
   openFor: string[]
   /** Selected tag ids per category. */
   tags: Partial<Record<TagCategory, string[]>>
-  dueOnly: boolean
+  /** Only contacts with a care note (careOf); offered to the CRM teams. */
+  careOnly: boolean
 }
 
 export const NO_FILTERS: PersonFilters = {
@@ -715,16 +982,22 @@ export const NO_FILTERS: PersonFilters = {
   organizations: [],
   openFor: [],
   tags: {},
-  dueOnly: false,
+  careOnly: false,
 }
 
 /** True when any filter narrows the list (the search text included). */
 export const filtersActive = (filters: PersonFilters): boolean =>
   !!filters.query.trim() ||
-  filters.dueOnly ||
-  [filters.kinds, filters.relations, filters.teams, filters.positions, filters.majors, filters.organizations, filters.openFor].some(
-    (list) => list.length,
-  ) ||
+  filters.careOnly ||
+  [
+    filters.kinds,
+    filters.relations,
+    filters.teams,
+    filters.positions,
+    filters.majors,
+    filters.organizations,
+    filters.openFor,
+  ].some((list) => list.length) ||
   Object.values(filters.tags).some((list) => list?.length)
 
 const anyOf = (selected: string[], values: (string | undefined)[]) =>
@@ -741,7 +1014,10 @@ export function filterPeople<T extends ListedPerson>(
   context: { tagLabels: Record<string, string>; orgNames: Record<string, string>; today: string },
 ): T[] {
   const needle = filters.query.trim().toLocaleLowerCase('de')
-  const categories = Object.entries(filters.tags).filter(([, selected]) => selected?.length) as [TagCategory, string[]][]
+  const categories = Object.entries(filters.tags).filter(([, selected]) => selected?.length) as [
+    TagCategory,
+    string[],
+  ][]
   return people.filter((person) => {
     if (!anyOf(filters.kinds, [person.kind])) return false
     if (!anyOf(filters.relations, person.relations ?? [])) return false
@@ -751,7 +1027,7 @@ export function filterPeople<T extends ListedPerson>(
     if (!anyOf(filters.organizations, [person.organizationId])) return false
     if (!anyOf(filters.openFor, person.openFor ?? [])) return false
     if (!categories.every(([, selected]) => anyOf(selected, person.tags ?? []))) return false
-    if (filters.dueOnly && !isDue(person, context.today)) return false
+    if (filters.careOnly && !needsCare(person, context.today)) return false
     if (!needle) return true
     const haystack = [
       fullName(person),

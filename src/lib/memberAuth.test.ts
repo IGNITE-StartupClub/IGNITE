@@ -193,11 +193,13 @@ test('memberAreaLocale and memberPagePath map both languages', () => {
   assert.equal(memberPagePath('admin', 'de'), '/mitglieder/verwaltung')
   assert.equal(memberPagePath('network', 'de'), '/mitglieder/netzwerk')
   assert.equal(memberPagePath('organisations', 'en'), '/en/members/network/organisations')
+  assert.equal(memberPagePath('networkEvents', 'de'), '/mitglieder/netzwerk/events')
 })
 
 test('an alumni login reaches only the Netzwerk', () => {
   assert.equal(isAlumniPath('/mitglieder/netzwerk'), true)
   assert.equal(isAlumniPath('/en/members/network/organisations/'), true)
+  assert.equal(isAlumniPath('/mitglieder/netzwerk/events'), true)
   assert.equal(isAlumniPath('/mitglieder/'), false)
   assert.equal(isAlumniPath('/mitglieder/aufgaben'), false)
   assert.equal(isAlumniApiPath('/api/members/network'), true)

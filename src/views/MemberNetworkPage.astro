@@ -4,7 +4,7 @@
  * organisationen.astro (and their English twins): everyone around IGNITE and the organisations they belong to. Every
  * signed-in member sees it, alumni logins too (src/middleware.ts); networkState cuts every profile to what the viewer
  * may see before it reaches the page. The NetworkDirectory island talks to /api/members/network.
- * Props: view ('people' | 'orgs').
+ * Props: view ('people' | 'orgs' | 'events'). The events are the Netzwerk's own; the Luma calendar is not read.
  * Data source: memberArea.network via getCopy(), the state via networkState().
  */
 import MemberNetworkLayout from '../layouts/MemberNetworkLayout.astro'
@@ -18,20 +18,20 @@ import { DIVISIONS } from '../lib/network'
 import { networkState } from '../lib/networkStore'
 
 interface Props {
-  view: 'people' | 'orgs'
+  view: 'people' | 'orgs' | 'events'
 }
 
 const { view } = Astro.props
 const locale = resolveLocale(Astro.currentLocale)
 const { memberArea, openTeams } = getCopy(locale)
 const member = Astro.locals.member!
-const viewer = { id: member.id, role: member.role, position: member.position }
+const viewer = { id: member.id, role: member.role, position: member.position, team: member.team ?? '' }
 const { revision, ...state } = await networkState(viewer)
 const names = teamNames(openTeams)
 const teams = openTeams.map(({ id }) => ({ id, name: names[id], division: DIVISIONS[id] ?? '' }))
 ---
 
-<MemberNetworkLayout tab={view === 'people' ? 'network' : 'organisations'}>
+<MemberNetworkLayout tab={view === 'people' ? 'network' : view === 'orgs' ? 'organisations' : 'networkEvents'}>
   <NetworkDirectory
     client:load
     copy={memberArea.network.directory}
@@ -42,7 +42,11 @@ const teams = openTeams.map(({ id }) => ({ id, name: names[id], division: DIVISI
     viewer={viewer}
     view={view}
     teams={teams}
-    paths={{ people: memberPagePath('network', locale), orgs: memberPagePath('organisations', locale) }}
+    paths={{
+      people: memberPagePath('network', locale),
+      orgs: memberPagePath('organisations', locale),
+      events: memberPagePath('networkEvents', locale),
+    }}
     locale={locale}
     today={berlinDay(Date.now())}
   />

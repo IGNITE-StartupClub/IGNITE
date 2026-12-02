@@ -4,7 +4,17 @@ import type { APIRoute } from 'astro'
 import { berlinDay } from '../../../lib/contacts'
 import { isJsonRequest } from '../../../lib/memberAuth'
 import { reply } from '../../../lib/memberSession'
-import { parseEntry, parseNewPerson, parseOrg, parseTag, type OrgFields, type Viewer } from '../../../lib/network'
+import {
+  parseEntry,
+  parseEvent,
+  parseEventLink,
+  parseNewPerson,
+  parseOrg,
+  parseTag,
+  type EventFields,
+  type OrgFields,
+  type Viewer,
+} from '../../../lib/network'
 import {
   addEntry,
   completeNextStep,
@@ -12,18 +22,27 @@ import {
   createTag,
   deleteOrg,
   deletePerson,
+  deleteEvent,
   deleteTag,
+  linkEvent,
   mergeTag,
   networkRevision,
   networkState,
   removeEntry,
   renameTag,
   saveOrg,
+  saveEvent,
   savePerson,
+  unlinkEvent,
 } from '../../../lib/networkStore'
 import { logError } from '../../../lib/errorLog'
 
-const viewerOf = (member: App.Locals['member']): Viewer => ({ id: member!.id, role: member!.role, position: member!.position })
+const viewerOf = (member: App.Locals['member']): Viewer => ({
+  id: member!.id,
+  role: member!.role,
+  position: member!.position,
+  team: member!.team,
+})
 
 /** The island's regular check: the same revision comes back while nothing changed, otherwise the whole state. */
 export const GET: APIRoute = async ({ url, locals }) => {
@@ -37,16 +56,19 @@ export const GET: APIRoute = async ({ url, locals }) => {
   }
 }
 
-const STATUS: Record<string, number> = { invalid: 400, forbidden: 403, unknown: 404, duplicate: 409 }
+const STATUS: Record<string, number> = { invalid: 400, forbidden: 403, teamLocked: 403, unknown: 404, duplicate: 409 }
 
 /**
  * The Netzwerk of the members area (NetworkDirectory island). Body: { action, ... }:
- * - 'create' { person }: an external contact or an alumnus without a login (parseNewPerson)
+ * - 'create' { person }: an external contact or an alumnus without a login (parseNewPerson); CRM teams only
  * - 'save' { id, person }: the changed fields of a person; the store checks them against the person's kind and rights
  * - 'delete' { id }, 'entry' { id, entry }, 'removeEntry' { id, entryId }, 'done' { id }: as the CRM had them
  * - 'saveOrg' { id?, org }, 'deleteOrg' { id }
  * - 'tag' { tag: { category, label } }: adds to the pool (or finds the tag of that name) and answers its id
  * - 'renameTag' { id, label }, 'mergeTag' { id, into }, 'deleteTag' { id }: admins only
+ * - 'saveEvent' { id?, event }, 'deleteEvent' { id }: the Netzwerk's own events (never Luma); CRM teams only
+ * - 'eventLink' { link: { eventId, personId, role } }: adds a person to an event or changes the role;
+ *   'eventUnlink' { link: { eventId, personId } }; CRM teams only
  * Answers with { code, id?, ...networkState } so the island shows the current state. What a viewer may not see never
  * leaves the server (network.ts viewFor).
  */
@@ -109,6 +131,23 @@ export const POST: APIRoute = async ({ request, locals }) => {
     } else if (action === 'deleteTag' && id) {
       code = await deleteTag(id, viewer)
       if (code === 'deleted') code = 'tagDeleted'
+    } else if (action === 'saveEvent') {
+      const event = parseEvent(body.event, !id)
+      if (!event) return invalid()
+      code = take(await saveEvent(id, event as Partial<EventFields>, viewer), 'eventSaved')
+    } else if (action === 'deleteEvent' && id) {
+      code = await deleteEvent(id, viewer)
+      if (code === 'deleted') code = 'eventDeleted'
+    } else if (action === 'eventLink') {
+      const link = parseEventLink(body.link)
+      if (!link) return invalid()
+      code = await linkEvent(link, viewer)
+      if (code === 'saved') code = 'eventSaved'
+    } else if (action === 'eventUnlink') {
+      const link = parseEventLink({ ...(body.link as object), role: 'guest' })
+      if (!link) return invalid()
+      code = await unlinkEvent(link.eventId, link.personId, viewer)
+      if (code === 'saved') code = 'eventSaved'
     } else {
       return invalid()
     }

@@ -25,7 +25,7 @@ export const GET: APIRoute = async ({ url, locals }) => {
     const { memberArea, openTeams, listingPages } = getCopy(locale)
     const [workspace, { people, orgs }, { events }, materials] = await Promise.all([
       workspaceState(sessionActor(member)),
-      networkSearchSources({ id: member.id, role: member.role, position: member.position }),
+      networkSearchSources({ id: member.id, role: member.role, position: member.position, team: member.team }),
       loadTaskEvents(locale),
       getCollection('materials'),
     ])

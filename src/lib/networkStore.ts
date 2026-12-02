@@ -24,12 +24,12 @@ import {
   allowedPatch,
   byName,
   currentSemester,
-  isActive,
-  levelOf,
+  CRM_TEAMS,
+  isCrm,
+  mayCreate,
+  mayDecide,
   mayDelete,
   mayEdit,
-  mayRecordConsent,
-  mayView,
   parsePersonPatch,
   QUESTIONS,
   SEED_TAGS,
@@ -40,7 +40,6 @@ import {
   viewFor,
   type EntryFields,
   type EntryType,
-  type Level,
   type OrgFields,
   type PersonFields,
   type PersonKind,
@@ -48,11 +47,24 @@ import {
   type Question,
   type TagCategory,
   type Viewer,
-  type VisibilityField,
+  type PublicLevel,
+  personRelations,
+  type EventFields,
+  type EventRole,
 } from './network'
 
 const EXTERNAL_TTL_MS = 3 * 365 * 24 * 3600 * 1000
 const PEOPLE = 'network_people'
+
+/** An event the CRM teams keep in the Netzwerk, with the people who were part of it (never read from Luma). */
+interface EventDoc extends EventFields {
+  _id: string
+  people: { personId: string; role: EventRole; by: string; at: Date }[]
+  createdBy: string
+  createdAt: Date
+  updatedBy: string
+  updatedAt: Date
+}
 
 interface Entry {
   id: string
@@ -103,11 +115,14 @@ interface PersonDoc {
   introducedOn?: string
   owners?: string[]
   nextStep?: string
-  nextDue?: string
   entries?: Entry[]
-  vis?: Partial<Record<VisibilityField, Level>>
-  /** Consent to the public website: when, recorded by which member, and how it was given (sealed). */
-  consent?: { at: Date; by: string; note: string } | null
+  /** Mail and phone visible to every member (network.ts seesContact). */
+  contactShared?: boolean
+  /** How the person may appear on the public website (network.ts PUBLIC_LEVELS); missing reads as hidden. */
+  publicLevel?: PublicLevel
+  publicText?: string
+  /** When the level left `hidden`, by which member, and how the consent was given (sealed note). */
+  publicConsent?: { at: Date; by: string; note: string } | null
   /** When an alumnus without a login agreed to stand in the network (from the alumni tab). */
   listedAt?: Date
   createdBy: string
@@ -164,6 +179,8 @@ async function collections() {
         db.collection('network_orgs').createIndex({ updatedAt: -1 }),
         db.collection('network_tags').createIndex({ updatedAt: -1 }),
         db.collection('network_tags').createIndex({ category: 1, key: 1 }),
+        db.collection('network_events').createIndex({ updatedAt: -1 }),
+        db.collection('network_events').createIndex({ 'people.personId': 1 }),
       ])
       await seedTags(db)
     })
@@ -174,6 +191,7 @@ async function collections() {
     tags: db.collection<TagDoc>('network_tags'),
     members: db.collection<MemberDoc>('members'),
     photos: db.collection<{ _id: string; email: string; createdAt: Date }>('member_photos'),
+    events: db.collection<EventDoc>('network_events'),
   }
 }
 
@@ -192,7 +210,16 @@ async function seedTags(db: import('mongodb').Db) {
       SEED_TAGS[category].map((label) => ({
         updateOne: {
           filter: { _id: seedTagId(category, label) },
-          update: { $setOnInsert: { category, label, key: tagKey(label), createdBy: 'seed', createdAt: epoch, updatedAt: epoch } },
+          update: {
+            $setOnInsert: {
+              category,
+              label,
+              key: tagKey(label),
+              createdBy: 'seed',
+              createdAt: epoch,
+              updatedAt: epoch,
+            },
+          },
           upsert: true,
         },
       })),
@@ -219,13 +246,15 @@ const SEALED = [
   'seeking',
   'source',
   'nextStep',
+  'publicText',
 ] as const
 type SealedField = (typeof SEALED)[number]
 
 let keys: FieldKeys | null = null
 const cryptoKeys = () => (keys ??= fieldKeys(process.env.ENCRYPTION_SECRET))
 const lock = (value: string, id: string, field: string) => seal(cryptoKeys(), value, PEOPLE, id, field)
-const unlock = (value: string | undefined, id: string, field: string) => (value ? open(cryptoKeys(), value, PEOPLE, id, field) : '')
+const unlock = (value: string | undefined, id: string, field: string) =>
+  value ? open(cryptoKeys(), value, PEOPLE, id, field) : ''
 const entryField = (entryId: string) => `entries.${entryId}.text`
 
 /** The stored form of the given plain fields as one $set, each sealed field bound to this person. */
@@ -234,11 +263,10 @@ function sealedSet(id: string, fields: Partial<PersonFields>): Record<string, un
   for (const [key, value] of Object.entries(fields)) {
     if ((SEALED as readonly string[]).includes(key)) set[key] = lock(String(value), id, key)
     else if (key === 'answers') {
-      for (const [question, answer] of Object.entries(value as object)) set[`answers.${question}`] = lock(String(answer), id, `answers.${question}`)
+      for (const [question, answer] of Object.entries(value as object))
+        set[`answers.${question}`] = lock(String(answer), id, `answers.${question}`)
     } else if (key === 'career') set.career = lock(JSON.stringify(value), id, 'career')
-    else if (key === 'vis') {
-      for (const [field, level] of Object.entries(value as object)) set[`vis.${field}`] = level
-    } else if (key !== 'consent' && key !== 'team') set[key] = value
+    else if (key !== 'publicNote' && key !== 'team') set[key] = value
   }
   return set
 }
@@ -265,9 +293,15 @@ function openDoc(doc: PersonDoc): Partial<PersonFields> {
     }),
   )
   plain.career = doc.career ? (JSON.parse(unlock(doc.career, doc._id, 'career')) as string[]) : []
-  for (const key of ['organizationId', 'memberSince', 'introducedBy', 'introducedOn', 'nextDue'] as const) plain[key] = doc[key] ?? ''
-  for (const key of ['tags', 'openFor', 'relations', 'owners'] as const) plain[key] = doc[key] ?? []
+  for (const key of ['organizationId', 'memberSince', 'introducedBy', 'introducedOn'] as const)
+    plain[key] = doc[key] ?? ''
+  for (const key of ['tags', 'openFor', 'owners'] as const) plain[key] = doc[key] ?? []
+  // Older records may still name organisation types (company, startup …); a person shows only person roles.
+  plain.relations = personRelations(doc.relations)
   for (const key of ['semester', 'igniteFrom', 'igniteTo'] as const) plain[key] = doc[key] ?? null
+  plain.contactShared = doc.contactShared === true
+  plain.publicLevel = doc.publicLevel ?? 'hidden'
+  plain.publicNote = unlock(doc.publicConsent?.note, doc._id, 'publicConsent.note')
   return plain as Partial<PersonFields>
 }
 
@@ -301,19 +335,29 @@ function accountDoc(member: MemberDoc, doc: PersonDoc | undefined): PersonDoc {
 const kindOfAccount = (member: MemberDoc): PersonKind => (member.position === 'alumni' ? 'alumni' : 'member')
 
 /** The viewer's level written as rights for the island: which actions to offer. The server checks again. */
-function personSummary(doc: PersonDoc, viewer: Viewer, account: MemberDoc | null, photoId: string | undefined, today: string) {
+function personSummary(
+  doc: PersonDoc,
+  viewer: Viewer,
+  account: MemberDoc | null,
+  photoId: string | undefined,
+  today: string,
+) {
   const plain = openDoc(doc)
   const kind = account ? kindOfAccount(account) : doc.kind
   const rights = { kind, memberId: doc.memberId, createdBy: doc.createdBy }
   const names = account ? accountNames(account) : { firstName: plain.firstName ?? '', lastName: plain.lastName ?? '' }
   const own = doc.memberId === viewer.id
-  const showsPhoto = own || mayView(levelOf(doc.vis, 'photo'), viewer)
+  const decides = mayDecide(rights, viewer, false)
+  // The care notes (network.ts careOf) are for the CRM teams: the last logged contact, else the day the person was added,
+  // and the day of the automatic deletion of an external contact.
+  const cared = isCrm(viewer) && kind !== 'member'
+  const lastEntry = (doc.entries ?? []).reduce((latest, entry) => (entry.date > latest ? entry.date : latest), '')
+  const { publicNote, ...visible } = plain
   const seen = viewFor(
     {
-      ...plain,
+      ...visible,
       ...names,
       ...rights,
-      vis: doc.vis ?? {},
       entries: (doc.entries ?? [])
         .map(({ at, ...entry }) => ({
           ...entry,
@@ -332,18 +376,21 @@ function personSummary(doc: PersonDoc, viewer: Viewer, account: MemberDoc | null
     self: own,
     team: account?.team ?? '',
     position: account ? (account.position ?? 'member') : undefined,
-    photo: account && photoId && showsPhoto ? photoPath(photoId) : '',
+    photo: account && photoId ? photoPath(photoId) : '',
     // Shown as "Dabei seit": the month the member entered, else the month they were added to the members area.
     memberSince: plain.memberSince || (account && kind === 'member' ? account.addedAt.toISOString().slice(0, 7) : ''),
     semester: currentSemester(plain.semester ?? null, doc.semesterOn ?? today, today),
-    vis: own || mayEdit(rights, viewer) ? (doc.vis ?? {}) : {},
-    consent: doc.consent ? { at: doc.consent.at.toISOString(), by: doc.consent.by, note: own || mayEdit(rights, viewer) ? unlock(doc.consent.note, doc._id, 'consent.note') : '' } : null,
+    // When and by whom the website consent was recorded; how it was given only for whoever decides.
+    publicConsent: doc.publicConsent ? { at: doc.publicConsent.at.toISOString(), by: doc.publicConsent.by } : null,
+    publicNote: decides ? publicNote : '',
     createdBy: doc.createdBy,
     createdAt: doc.createdAt.toISOString(),
     changedAt: doc.changedAt.toISOString(),
     mayEdit: mayEdit(rights, viewer),
     mayDelete: mayDelete(rights, viewer),
-    mayConsent: mayRecordConsent(rights, viewer, false),
+    mayDecide: decides,
+    lastContact: cared ? lastEntry || berlinDay(doc.createdAt.getTime()) : '',
+    expiresOn: cared && doc.expiresAt ? berlinDay(doc.expiresAt.getTime()) : '',
   }
 }
 export type PersonSummary = ReturnType<typeof personSummary>
@@ -352,7 +399,12 @@ const orgSummary = (doc: OrgDoc, viewer: Viewer) => ({
   id: doc._id,
   name: doc.name,
   relations: doc.relations ?? [],
+  status: doc.status ?? '',
   website: doc.website ?? '',
+  email: doc.email ?? '',
+  linkedin: doc.linkedin ?? '',
+  instagram: doc.instagram ?? '',
+  founded: doc.founded ?? null,
   city: doc.city ?? '',
   about: doc.about ?? '',
   partnership: doc.partnership ?? '',
@@ -361,7 +413,7 @@ const orgSummary = (doc: OrgDoc, viewer: Viewer) => ({
   tags: doc.tags ?? [],
   createdBy: doc.createdBy,
   changedAt: doc.changedAt.toISOString(),
-  mayEdit: isActive(viewer),
+  mayEdit: isCrm(viewer),
   mayDelete: viewer.role === 'admin' || doc.createdBy === viewer.id,
 })
 export type OrgSummary = ReturnType<typeof orgSummary>
@@ -370,7 +422,7 @@ export type OrgSummary = ReturnType<typeof orgSummary>
 const joinRevisions = (...parts: string[]) => parts.join('|')
 
 export async function networkRevision(): Promise<string> {
-  const { people, orgs, tags, members } = await collections()
+  const { people, orgs, tags, members, events } = await collections()
   const part = async (collection: import('mongodb').Collection<any>) => {
     const [count, [latest]] = await Promise.all([
       collection.estimatedDocumentCount(),
@@ -379,18 +431,27 @@ export async function networkRevision(): Promise<string> {
     return revisionOf(count, latest?.updatedAt)
   }
   // Members come and go on the admin page; their count is enough to show a new or removed account.
-  return joinRevisions(await part(people), await part(orgs), await part(tags), String(await members.estimatedDocumentCount()))
+  return joinRevisions(
+    await part(people),
+    await part(orgs),
+    await part(tags),
+    String(await members.estimatedDocumentCount()),
+    await part(events),
+  )
 }
 
 /** Everything the Netzwerk page shows, cut to what this viewer may see, and its revision. */
 export async function networkState(viewer: Viewer) {
-  const { people, orgs, tags, members, photos } = await collections()
-  const [docs, orgDocs, tagDocs, accounts, photoList] = await Promise.all([
+  const { people, orgs, tags, members, photos, events } = await collections()
+  const [docs, orgDocs, tagDocs, accounts, photoList, eventDocs] = await Promise.all([
     people.find().toArray(),
     orgs.find().toArray(),
     tags.find().toArray(),
-    members.find({}, { projection: { email: 1, firstName: 1, lastName: 1, signature: 1, team: 1, position: 1, addedAt: 1 } }).toArray(),
+    members
+      .find({}, { projection: { email: 1, firstName: 1, lastName: 1, signature: 1, team: 1, position: 1, addedAt: 1 } })
+      .toArray(),
     photos.find({}, { projection: { _id: 1, email: 1 }, sort: { createdAt: 1 } }).toArray(),
+    events.find().toArray(),
   ])
   const today = berlinDay(Date.now())
   // Sorted oldest first, so the newest photo of an address wins, as in photoIdOf.
@@ -399,18 +460,48 @@ export async function networkState(viewer: Viewer) {
   const accountIds = new Set(accounts.map((member) => memberPersonId(member._id.toHexString())))
   const list = [
     ...accounts.map((member) =>
-      personSummary(accountDoc(member, byId.get(memberPersonId(member._id.toHexString()))), viewer, member, photoIds.get(member.email), today),
+      personSummary(
+        accountDoc(member, byId.get(memberPersonId(member._id.toHexString()))),
+        viewer,
+        member,
+        photoIds.get(member.email),
+        today,
+      ),
     ),
     // Profiles of removed accounts stay out; people added by hand come as they are.
-    ...docs.filter((doc) => !doc.memberId && !accountIds.has(doc._id)).map((doc) => personSummary(doc, viewer, null, undefined, today)),
+    ...docs
+      .filter((doc) => !doc.memberId && !accountIds.has(doc._id))
+      .map((doc) => personSummary(doc, viewer, null, undefined, today)),
   ].sort(byName)
   return {
-    revision: joinRevisions(listRevision(docs), listRevision(orgDocs), listRevision(tagDocs), String(accounts.length)),
+    revision: joinRevisions(
+      listRevision(docs),
+      listRevision(orgDocs),
+      listRevision(tagDocs),
+      String(accounts.length),
+      listRevision(eventDocs),
+    ),
     people: list,
     orgs: orgDocs.map((doc) => orgSummary(doc, viewer)).sort((a, b) => a.name.localeCompare(b.name, 'de')),
     tags: tagDocs
       .map(({ _id, category, label }) => ({ id: _id, category, label }))
       .sort((a, b) => a.label.localeCompare(b.label, 'de')),
+    // Who was part of which event; people that are gone (a removed account) drop out.
+    events: eventDocs.map((doc) => ({
+      id: doc._id,
+      title: doc.title,
+      day: doc.day,
+      time: doc.time ?? '',
+      place: doc.place ?? '',
+      url: doc.url ?? '',
+      about: doc.about ?? '',
+      createdBy: doc.createdBy,
+      mayEdit: isCrm(viewer),
+      mayDelete: isCrm(viewer) && (viewer.role === 'admin' || doc.createdBy === viewer.id),
+      people: doc.people
+        .filter((link) => list.some((person) => person.id === link.personId))
+        .map(({ personId, role }) => ({ personId, role })),
+    })),
   }
 }
 export type NetworkState = Awaited<ReturnType<typeof networkState>>
@@ -436,12 +527,17 @@ const emailTaken = async (emailHash: string, id: string) => {
 async function knownReferences(fields: Partial<PersonFields>, selfId: string): Promise<boolean> {
   const { tags, orgs, members, people } = await collections()
   const checks: Promise<boolean>[] = []
-  if (fields.tags?.length) checks.push(tags.countDocuments({ _id: { $in: fields.tags } }).then((n) => n === fields.tags!.length))
+  if (fields.tags?.length)
+    checks.push(tags.countDocuments({ _id: { $in: fields.tags } }).then((n) => n === fields.tags!.length))
   if (fields.organizationId) checks.push(orgs.countDocuments({ _id: fields.organizationId }).then((n) => n === 1))
   if (fields.owners?.length) {
     const ids = fields.owners.filter((owner) => /^[0-9a-f]{24}$/.test(owner))
     if (ids.length !== fields.owners.length) return false
-    checks.push(members.countDocuments({ _id: { $in: ids.map((owner) => new ObjectId(owner)) }, position: { $ne: 'alumni' } }).then((n) => n === ids.length))
+    checks.push(
+      members
+        .countDocuments({ _id: { $in: ids.map((owner) => new ObjectId(owner)) }, position: { $ne: 'alumni' } })
+        .then((n) => n === ids.length),
+    )
   }
   if (fields.introducedBy) {
     if (fields.introducedBy === selfId) return false
@@ -457,7 +553,13 @@ async function knownReferences(fields: Partial<PersonFields>, selfId: string): P
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
-type SaveResult = { code: 'saved' | 'unchanged'; id: string } | 'invalid' | 'unknown' | 'forbidden' | 'duplicate'
+type SaveResult =
+  | { code: 'saved' | 'unchanged'; id: string }
+  | 'invalid'
+  | 'unknown'
+  | 'forbidden'
+  | 'duplicate'
+  | 'teamLocked'
 
 /**
  * Changes the given fields of a person. `raw` is checked against the person's kind here, because only the store
@@ -471,30 +573,48 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
   const kind = account ? kindOfAccount(account) : doc.kind
   const rights = { kind, memberId: doc.memberId, createdBy: doc.createdBy }
   if (!mayEdit(rights, viewer)) return 'forbidden'
-  const parsed = parsePersonPatch(raw, kind)
+  // A person added by hand who becomes an alumnus (or a contact) brings the fields of the new kind along.
+  const wanted = (raw as { kind?: unknown } | null)?.kind
+  const parsed = parsePersonPatch(raw, !account && (wanted === 'alumni' || wanted === 'external') ? wanted : kind)
   if (!parsed) return 'invalid'
-  const patch = allowedPatch(parsed, { ...rights, vis: doc.vis ?? {} }, viewer)
-  if ('consent' in patch && !mayRecordConsent(rights, viewer, patch.consent === null)) delete patch.consent
+  const patch = allowedPatch(parsed, { ...rights, contactShared: doc.contactShared === true }, viewer)
   if (!(await knownReferences(patch, doc._id))) return 'invalid'
-  if (patch.team !== undefined && (!account || account.position === 'board' || account.position === 'alumni' || parseTeam(patch.team) === null)) return 'invalid'
+  if (
+    patch.team !== undefined &&
+    (!account || account.position === 'board' || account.position === 'alumni' || parseTeam(patch.team) === null)
+  )
+    return 'invalid'
+  // The CRM teams carry rights, so only admins move someone into them; leaving is free.
+  if (
+    patch.team !== undefined &&
+    patch.team !== account?.team &&
+    (CRM_TEAMS as readonly string[]).includes(patch.team) &&
+    viewer.role !== 'admin'
+  )
+    return 'teamLocked'
 
   // Only what differs from the stored profile.
   const stored = { ...openDoc(doc), ...(account ? accountNames(account) : {}), team: account?.team ?? '' }
   const changes: Partial<PersonFields> = {}
   for (const [key, value] of Object.entries(patch) as [keyof PersonFields, unknown][]) {
-    if (key === 'vis') {
-      const vis = Object.fromEntries(Object.entries(value as object).filter(([field, level]) => levelOf(doc.vis, field as VisibilityField) !== level))
-      if (Object.keys(vis).length) changes.vis = vis
-    } else if (key === 'answers') {
-      const answers = Object.fromEntries(Object.entries(value as object).filter(([question, answer]) => !same(stored.answers?.[question as Question] ?? '', answer)))
+    if (key === 'answers') {
+      const answers = Object.fromEntries(
+        Object.entries(value as object).filter(
+          ([question, answer]) => !same(stored.answers?.[question as Question] ?? '', answer),
+        ),
+      )
       if (Object.keys(answers).length) changes.answers = answers
-    } else if (key === 'consent') {
-      if (!!value !== !!doc.consent || (value && (value as { note: string }).note !== unlock(doc.consent?.note, doc._id, 'consent.note'))) changes.consent = value as PersonFields['consent']
     } else if (!same(stored[key], value)) {
       ;(changes as Record<string, unknown>)[key] = value
     }
   }
-  if (!validIgniteTime({ igniteFrom: changes.igniteFrom ?? stored.igniteFrom, igniteTo: changes.igniteTo ?? stored.igniteTo })) return 'invalid'
+  if (
+    !validIgniteTime({
+      igniteFrom: changes.igniteFrom ?? stored.igniteFrom,
+      igniteTo: changes.igniteTo ?? stored.igniteTo,
+    })
+  )
+    return 'invalid'
   if (!Object.keys(changes).length) return { code: 'unchanged', id: doc._id }
 
   const emailHash = changes.email ? emailFingerprint(cryptoKeys(), changes.email) : null
@@ -502,21 +622,38 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
 
   const { people, members } = await collections()
   const now = new Date()
-  const { firstName, lastName, team, ...profile } = changes
+  const { firstName, lastName, team, publicNote, ...profile } = changes
+  const nextKind = profile.kind ?? kind
+  const level = profile.publicLevel ?? doc.publicLevel ?? 'hidden'
   if (account) {
     const names = { ...(firstName !== undefined && { firstName }), ...(lastName !== undefined && { lastName }) }
     if (Object.keys(names).length) await members.updateOne({ _id: account._id }, { $set: names })
-    if (team !== undefined) await members.updateOne({ _id: account._id, position: { $nin: ['board', 'alumni'] } }, team ? { $set: { team } } : { $unset: { team: '' } })
+    if (team !== undefined)
+      await members.updateOne(
+        { _id: account._id, position: { $nin: ['board', 'alumni'] } },
+        team ? { $set: { team } } : { $unset: { team: '' } },
+      )
   } else {
-    Object.assign(profile, { ...(firstName !== undefined && { firstName }), ...(lastName !== undefined && { lastName }) })
+    Object.assign(profile, {
+      ...(firstName !== undefined && { firstName }),
+      ...(lastName !== undefined && { lastName }),
+    })
   }
   const set: Record<string, unknown> = {
     ...sealedSet(doc._id, profile),
     ...(profile.email !== undefined && { emailHash }),
     ...(profile.semester !== undefined && { semesterOn: berlinDay(now.getTime()) }),
-    ...(profile.consent !== undefined &&
-      (profile.consent ? { consent: { at: now, by: viewer.id, note: lock(profile.consent.note, doc._id, 'consent.note') } } : { consent: null })),
-    ...(kind === 'external' && { expiresAt: new Date(now.getTime() + EXTERNAL_TTL_MS) }),
+    // The consent is recorded when the level leaves `hidden`, and goes with it.
+    ...(level === 'hidden'
+      ? doc.publicConsent && { publicConsent: null }
+      : (!doc.publicConsent || publicNote !== undefined) && {
+          publicConsent: {
+            at: doc.publicConsent?.at ?? now,
+            by: doc.publicConsent?.by ?? viewer.id,
+            note: lock(publicNote ?? stored.publicNote ?? '', doc._id, 'publicConsent.note'),
+          },
+        }),
+    ...(nextKind === 'external' && { expiresAt: new Date(now.getTime() + EXTERNAL_TTL_MS) }),
     updatedBy: viewer.id,
     updatedAt: now,
     changedAt: now,
@@ -525,18 +662,26 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
     { _id: doc._id },
     {
       $set: set,
-      $setOnInsert: { kind, memberId: doc.memberId, createdBy: doc.createdBy, createdAt: doc.createdAt },
+      // A contact that became an alumnus no longer expires (only contacts do, privacy policy).
+      ...(nextKind !== 'external' && doc.expiresAt && { $unset: { expiresAt: '' } }),
+      ...(account && {
+        $setOnInsert: { kind, memberId: doc.memberId, createdBy: doc.createdBy, createdAt: doc.createdAt },
+      }),
     },
     { upsert: !!account },
   )
   return { code: 'saved', id: doc._id }
 }
 
-/** Adds an external contact or an alumnus without a login; parseNewPerson checked the fields. Active members only. */
-export async function createPerson(kind: 'external' | 'alumni', fields: Partial<PersonFields>, viewer: Viewer): Promise<SaveResult> {
-  if (!isActive(viewer)) return 'forbidden'
+/** Adds an external contact or an alumnus without a login; parseNewPerson checked the fields. CRM teams only. */
+export async function createPerson(
+  kind: 'external' | 'alumni',
+  fields: Partial<PersonFields>,
+  viewer: Viewer,
+): Promise<SaveResult> {
+  if (!mayCreate(viewer)) return 'forbidden'
   const _id = randomUUID()
-  const { consent, ...rest } = fields
+  const { publicNote, ...rest } = fields
   if (!(await knownReferences(rest, _id))) return 'invalid'
   const emailHash = rest.email ? emailFingerprint(cryptoKeys(), rest.email) : null
   if (emailHash && (await emailTaken(emailHash, ''))) return 'duplicate'
@@ -546,11 +691,13 @@ export async function createPerson(kind: 'external' | 'alumni', fields: Partial<
     _id,
     kind,
     memberId: null,
-    vis: {},
     ...nested(sealedSet(_id, rest)),
     emailHash,
     ...(rest.semester != null && { semesterOn: berlinDay(now.getTime()) }),
-    consent: consent ? { at: now, by: viewer.id, note: lock(consent.note, _id, 'consent.note') } : null,
+    publicConsent:
+      rest.publicLevel && rest.publicLevel !== 'hidden'
+        ? { at: now, by: viewer.id, note: lock(publicNote ?? '', _id, 'publicConsent.note') }
+        : null,
     ...(kind === 'alumni' && { listedAt: now }),
     entries: [],
     createdBy: viewer.id,
@@ -570,30 +717,58 @@ export async function deletePerson(id: string, viewer: Viewer) {
   if (!doc) return 'unknown'
   if (!mayDelete(doc, viewer)) return 'forbidden'
   await people.deleteOne({ _id: id })
-  // Nobody keeps pointing at them as the one who brought someone in.
-  await people.updateMany({ introducedBy: id }, { $set: { introducedBy: '', updatedAt: new Date() } })
+  // Nobody keeps pointing at them as the one who brought someone in, and they leave every event.
+  await Promise.all([
+    people.updateMany({ introducedBy: id }, { $set: { introducedBy: '', updatedAt: new Date() } }),
+    leaveEvents(id),
+  ])
   return 'deleted'
 }
 
-/** Logs a contact (mail, meeting, event, note) on an external contact or alumnus; active members only. */
+/** Logs a contact (mail, meeting, event, note) on an external contact or an alumnus; CRM teams only. */
 async function pushEntry(id: string, entry: Omit<Entry, 'id' | 'by' | 'at'>, viewer: Viewer, completing?: string) {
-  if (!isActive(viewer) || memberIdOf(id)) return false
+  if (!isCrm(viewer)) return false
   const { people } = await collections()
+  // Contacts and alumni get entries, active members do not. An alumnus with a login may have no profile document yet.
+  if (memberIdOf(id)) {
+    const found = await findPerson(id)
+    if (!found?.account || kindOfAccount(found.account) !== 'alumni') return false
+    const { doc } = found
+    await people.updateOne(
+      { _id: id },
+      {
+        $setOnInsert: {
+          kind: 'alumni',
+          memberId: doc.memberId,
+          createdBy: doc.createdBy,
+          createdAt: doc.createdAt,
+          changedAt: doc.changedAt,
+        },
+      },
+      { upsert: true },
+    )
+  }
   const now = new Date()
   const entryId = randomUUID()
   const { matchedCount } = await people.updateOne(
-    { _id: id, memberId: null, ...(completing !== undefined && { nextStep: completing }) },
+    { _id: id, ...(completing !== undefined && { nextStep: completing }) },
     {
-      $push: { entries: { ...entry, text: lock(entry.text, id, entryField(entryId)), id: entryId, by: viewer.id, at: now } },
+      $push: {
+        entries: { ...entry, text: lock(entry.text, id, entryField(entryId)), id: entryId, by: viewer.id, at: now },
+      },
       $set: {
         updatedBy: viewer.id,
         updatedAt: now,
-        ...(completing !== undefined && { nextStep: lock('', id, 'nextStep'), nextDue: '' }),
+        ...(completing !== undefined && { nextStep: lock('', id, 'nextStep') }),
       },
     },
   )
   // A logged contact keeps an external contact as long as a change would (privacy policy: three years after the last).
-  if (matchedCount) await people.updateOne({ _id: id, kind: 'external' }, { $set: { expiresAt: new Date(now.getTime() + EXTERNAL_TTL_MS) } })
+  if (matchedCount)
+    await people.updateOne(
+      { _id: id, kind: 'external' },
+      { $set: { expiresAt: new Date(now.getTime() + EXTERNAL_TTL_MS) } },
+    )
   return matchedCount === 1
 }
 
@@ -614,7 +789,10 @@ export async function removeEntry(id: string, entryId: string, viewer: Viewer) {
   const doc = await people.findOne({ _id: id, 'entries.id': entryId }, { projection: { 'entries.$': 1 } })
   if (!doc?.entries?.[0]) return 'unknown'
   if (doc.entries[0].by !== viewer.id && viewer.role !== 'admin') return 'forbidden'
-  await people.updateOne({ _id: id }, { $pull: { entries: { id: entryId } }, $set: { updatedBy: viewer.id, updatedAt: new Date() } })
+  await people.updateOne(
+    { _id: id },
+    { $pull: { entries: { id: entryId } }, $set: { updatedBy: viewer.id, updatedAt: new Date() } },
+  )
   return 'removed'
 }
 
@@ -622,16 +800,28 @@ export async function removeEntry(id: string, entryId: string, viewer: Viewer) {
 // Organisations
 
 export async function saveOrg(id: string | null, fields: Partial<OrgFields>, viewer: Viewer) {
-  if (!isActive(viewer)) return 'forbidden'
+  if (!isCrm(viewer)) return 'forbidden'
   const { orgs, tags } = await collections()
-  if (fields.tags?.length && (await tags.countDocuments({ _id: { $in: fields.tags } })) !== fields.tags.length) return 'invalid'
+  if (fields.tags?.length && (await tags.countDocuments({ _id: { $in: fields.tags } })) !== fields.tags.length)
+    return 'invalid'
   const now = new Date()
   if (!id) {
     const _id = randomUUID()
-    await orgs.insertOne({ _id, ...(fields as OrgFields), createdBy: viewer.id, createdAt: now, updatedBy: viewer.id, updatedAt: now, changedAt: now })
+    await orgs.insertOne({
+      _id,
+      ...(fields as OrgFields),
+      createdBy: viewer.id,
+      createdAt: now,
+      updatedBy: viewer.id,
+      updatedAt: now,
+      changedAt: now,
+    })
     return { id: _id }
   }
-  const { matchedCount } = await orgs.updateOne({ _id: id }, { $set: { ...fields, updatedBy: viewer.id, updatedAt: now, changedAt: now } })
+  const { matchedCount } = await orgs.updateOne(
+    { _id: id },
+    { $set: { ...fields, updatedBy: viewer.id, updatedAt: now, changedAt: now } },
+  )
   return matchedCount ? { id } : 'unknown'
 }
 
@@ -684,7 +874,10 @@ export async function mergeTag(from: string, into: string, viewer: Viewer) {
   const { tags, people, orgs } = await collections()
   if ((await tags.countDocuments({ _id: { $in: [from, into] } })) !== 2) return 'unknown'
   const now = new Date()
-  for (const collection of [people, orgs] as unknown as import('mongodb').Collection<{ tags?: string[]; updatedAt: Date }>[]) {
+  for (const collection of [people, orgs] as unknown as import('mongodb').Collection<{
+    tags?: string[]
+    updatedAt: Date
+  }>[]) {
     await collection.updateMany({ tags: from }, { $addToSet: { tags: into }, $set: { updatedAt: now } })
     await collection.updateMany({ tags: from }, { $pull: { tags: from } })
   }
@@ -745,7 +938,89 @@ export async function forgetAccount(memberId: string): Promise<void> {
     people.deleteOne({ _id: id }),
     people.updateMany({ introducedBy: id }, { $set: { introducedBy: '', updatedAt: now } }),
     people.updateMany({ owners: memberId }, { $pull: { owners: memberId }, $set: { updatedAt: now } }),
+    leaveEvents(id),
   ])
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Events
+
+async function leaveEvents(personId: string) {
+  const { events } = await collections()
+  await events.updateMany(
+    { 'people.personId': personId },
+    { $pull: { people: { personId } }, $set: { updatedAt: new Date() } },
+  )
+}
+
+/** Adds or changes an event; CRM teams only. */
+export async function saveEvent(id: string | null, fields: Partial<EventFields>, viewer: Viewer) {
+  if (!isCrm(viewer)) return 'forbidden'
+  const { events } = await collections()
+  const now = new Date()
+  if (!id) {
+    const _id = randomUUID()
+    await events.insertOne({
+      _id,
+      ...({ time: '', place: '', url: '', about: '' } as Partial<EventFields>),
+      ...(fields as EventFields),
+      people: [],
+      createdBy: viewer.id,
+      createdAt: now,
+      updatedBy: viewer.id,
+      updatedAt: now,
+    })
+    return { id: _id }
+  }
+  const { matchedCount } = await events.updateOne(
+    { _id: id },
+    { $set: { ...fields, updatedBy: viewer.id, updatedAt: now } },
+  )
+  return matchedCount ? { id } : 'unknown'
+}
+
+/** Admins and whoever added it; the people stay in the Netzwerk. */
+export async function deleteEvent(id: string, viewer: Viewer) {
+  if (!isCrm(viewer)) return 'forbidden'
+  const { events } = await collections()
+  const doc = await events.findOne({ _id: id }, { projection: { createdBy: 1 } })
+  if (!doc) return 'unknown'
+  if (viewer.role !== 'admin' && doc.createdBy !== viewer.id) return 'forbidden'
+  await events.deleteOne({ _id: id })
+  return 'deleted'
+}
+
+/** Adds a person to an event with a role, or changes their role; CRM teams only, like every change to contacts. */
+export async function linkEvent(
+  link: { eventId: string; personId: string; role: EventRole },
+  viewer: Viewer,
+): Promise<'saved' | 'forbidden' | 'unknown'> {
+  if (!isCrm(viewer)) return 'forbidden'
+  const { events } = await collections()
+  if (!(await findPerson(link.personId))) return 'unknown'
+  if (!(await events.findOne({ _id: link.eventId }, { projection: { _id: 1 } }))) return 'unknown'
+  const now = new Date()
+  const changed = await events.updateOne(
+    { _id: link.eventId, 'people.personId': link.personId },
+    { $set: { 'people.$.role': link.role, updatedAt: now } },
+  )
+  if (!changed.matchedCount)
+    await events.updateOne(
+      { _id: link.eventId, 'people.personId': { $ne: link.personId } },
+      {
+        $push: { people: { personId: link.personId, role: link.role, by: viewer.id, at: now } },
+        $set: { updatedAt: now },
+      },
+    )
+  return 'saved'
+}
+
+/** Takes a person off an event; CRM teams only. */
+export async function unlinkEvent(eventId: string, personId: string, viewer: Viewer): Promise<'saved' | 'forbidden'> {
+  if (!isCrm(viewer)) return 'forbidden'
+  const { events } = await collections()
+  await events.updateOne({ _id: eventId }, { $pull: { people: { personId } }, $set: { updatedAt: new Date() } })
+  return 'saved'
 }
 
 /** For the header search: name and a short line per person and organisation, nothing else. */
@@ -757,7 +1032,9 @@ export async function networkSearchSources(viewer: Viewer) {
       id: person.id,
       kind: person.kind,
       name: [person.firstName, person.lastName].filter(Boolean).join(' '),
-      line: [person.headline, person.organizationId ? orgNames.get(person.organizationId) : '', person.city].filter(Boolean).join(' · '),
+      line: [person.headline, person.organizationId ? orgNames.get(person.organizationId) : '', person.city]
+        .filter(Boolean)
+        .join(' · '),
       team: person.team,
       photo: person.photo,
     })),
