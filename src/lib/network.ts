@@ -527,6 +527,26 @@ export function parseNewPerson(input: unknown): { kind: 'external' | 'alumni'; f
   return { kind, fields }
 }
 
+/**
+ * A save of an existing person. People added by hand may switch between contact and alumnus with `kind`, and the
+ * patch is parsed with the fields of the new kind. A contact becomes an alumnus only with `listed: true`, the same
+ * agreement to stand in the network that adding an alumnus needs, so the contact's deletion date never goes without it.
+ */
+export function parsePersonSave(
+  input: unknown,
+  stored: PersonKind,
+  byHand: boolean,
+): { patch: Partial<PersonFields>; becomesAlumni: boolean } | null {
+  const raw = fieldsOf(input)
+  if (!raw) return null
+  const { listed, ...rest } = raw
+  const kind = byHand && (rest.kind === 'alumni' || rest.kind === 'external') ? rest.kind : stored
+  const becomesAlumni = byHand && stored === 'external' && kind === 'alumni'
+  if (becomesAlumni ? listed !== true : listed !== undefined) return null
+  const patch = parsePersonPatch(rest, kind)
+  return patch && { patch, becomesAlumni }
+}
+
 /** The store checks this again after a patch, since the other year may only be known there. */
 export const validIgniteTime = ({
   igniteFrom,
@@ -702,9 +722,16 @@ export const mayEdit = (person: PersonRights, viewer: Viewer): boolean =>
 /** Only the CRM teams add people. */
 export const mayCreate = (viewer: Viewer): boolean => isCrm(viewer)
 
-/** Only people added by hand can be deleted, by admins and whoever added them. Accounts end on the admin page. */
+/**
+ * Deleting a record (person, organisation, event) or a logged entry: admins, and whoever added it while they are in a
+ * CRM team. Leaving the CRM teams or becoming an alumnus ends the right, because only the CRM teams keep the contacts.
+ */
+export const mayDeleteRecord = (createdBy: string, viewer: Viewer): boolean =>
+  viewer.role === 'admin' || (createdBy === viewer.id && isCrm(viewer))
+
+/** Only people added by hand can be deleted (mayDeleteRecord). Accounts end on the admin page. */
 export const mayDelete = (person: PersonRights, viewer: Viewer): boolean =>
-  !person.memberId && (viewer.role === 'admin' || person.createdBy === viewer.id)
+  !person.memberId && mayDeleteRecord(person.createdBy, viewer)
 
 /**
  * Who decides whether mail and phone are shared with every member and how someone appears on the public website.
@@ -764,7 +791,11 @@ export function viewFor<T extends Omit<Partial<PersonFields>, 'kind'> & PersonRi
       copy[key] = ''
     }
   }
-  if (!isCrm(viewer)) for (const key of [...CRM_FIELDS, 'entries']) delete copy[key]
+  if (!isCrm(viewer)) {
+    for (const key of [...CRM_FIELDS, 'entries']) delete copy[key]
+    // On a contact `about` is the CRM teams' note; on an alumnus it is the text about themselves, which all see.
+    if (person.kind === 'external') delete copy.about
+  }
   return { ...(copy as T), contactLocked }
 }
 

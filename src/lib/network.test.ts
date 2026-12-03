@@ -10,6 +10,7 @@ import {
   mayCreate,
   mayDecide,
   mayDelete,
+  mayDeleteRecord,
   mayEdit,
   seesContact,
   monthLabel,
@@ -28,6 +29,7 @@ import {
   personRelations,
   RELATIONS,
   parsePersonPatch,
+  parsePersonSave,
   parseTag,
   publicView,
   seedTagId,
@@ -146,6 +148,40 @@ test('who edits and deletes whom', () => {
   assert.equal(mayDelete(ownProfile, admin), false)
 })
 
+test('deleting needs the CRM teams: whoever added a record loses the right when they leave them', () => {
+  const movedOn: Viewer = { ...finance, team: 'ignite-hr' }
+  const retired: Viewer = { ...finance, position: 'alumni' }
+  assert.equal(mayDelete(contact, movedOn), false)
+  assert.equal(mayDelete(contact, retired), false)
+  assert.equal(mayDelete(alumniByHand, finance), true)
+  assert.equal(mayDeleteRecord('m6', finance), true)
+  assert.equal(mayDeleteRecord('m6', movedOn), false)
+  assert.equal(mayDeleteRecord('m6', retired), false)
+  assert.equal(mayDeleteRecord('m6', relations), false)
+  assert.equal(mayDeleteRecord('m6', admin), true)
+})
+
+test('a contact becomes an alumnus only with consent', () => {
+  assert.equal(parsePersonSave({ kind: 'alumni', igniteFrom: 2020 }, 'external', true), null)
+  assert.equal(parsePersonSave({ kind: 'alumni', listed: false }, 'external', true), null)
+  assert.deepEqual(parsePersonSave({ kind: 'alumni', listed: true, igniteFrom: 2020 }, 'external', true), {
+    patch: { kind: 'alumni', igniteFrom: 2020 },
+    becomesAlumni: true,
+  })
+  assert.deepEqual(parsePersonSave({ kind: 'external', source: 'Messe' }, 'alumni', true), {
+    patch: { kind: 'external', source: 'Messe' },
+    becomesAlumni: false,
+  })
+  assert.equal(parsePersonSave({ headline: 'CEO', listed: true }, 'external', true), null)
+  assert.deepEqual(parsePersonSave({ headline: 'CEO' }, 'external', true), {
+    patch: { headline: 'CEO' },
+    becomesAlumni: false,
+  })
+  // Accounts keep their kind; the alumni fields of a contact stay unknown without the switch.
+  assert.equal(parsePersonSave({ igniteFrom: 2020 }, 'external', true), null)
+  assert.equal(parsePersonSave({ kind: 'alumni', listed: true }, 'member', false), null)
+})
+
 test('members decide for themselves, the CRM teams for alumni and contacts', () => {
   assert.equal(mayDecide(contact, finance, false), true)
   assert.equal(mayDecide(contact, relations, false), true)
@@ -232,6 +268,14 @@ test('the view empties unshared mail and phone and keeps the CRM side to the CRM
   assert.equal(crm.contactLocked, false)
   assert.equal(viewFor({ ...person, contactShared: true }, member).email, 'a@b.de')
   assert.equal(viewFor({ ...contact, firstName: 'B', email: '' }, member).contactLocked, false)
+})
+
+test('the note on a contact stays with the CRM teams, the text of an alumnus is for all', () => {
+  const note = { ...contact, firstName: 'Anna', about: 'Will erst im Herbst sponsern' }
+  assert.equal('about' in viewFor(note, member), false)
+  assert.equal('about' in viewFor(note, alumnus), false)
+  assert.equal(viewFor(note, relations).about, 'Will erst im Herbst sponsern')
+  assert.equal(viewFor({ ...alumniByHand, firstName: 'Ben', about: 'Gründer' }, member).about, 'Gründer')
 })
 
 test('the public view follows the level and never carries mail or phone', () => {

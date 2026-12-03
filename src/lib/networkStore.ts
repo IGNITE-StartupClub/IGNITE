@@ -29,8 +29,9 @@ import {
   mayCreate,
   mayDecide,
   mayDelete,
+  mayDeleteRecord,
   mayEdit,
-  parsePersonPatch,
+  parsePersonSave,
   QUESTIONS,
   SEED_TAGS,
   seedTagId,
@@ -363,7 +364,7 @@ function personSummary(
           ...entry,
           text: unlock(entry.text, doc._id, entryField(entry.id)),
           at: at.toISOString(),
-          mayDelete: entry.by === viewer.id || viewer.role === 'admin',
+          mayDelete: mayDeleteRecord(entry.by, viewer),
         }))
         .sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at)),
     },
@@ -414,7 +415,7 @@ const orgSummary = (doc: OrgDoc, viewer: Viewer) => ({
   createdBy: doc.createdBy,
   changedAt: doc.changedAt.toISOString(),
   mayEdit: isCrm(viewer),
-  mayDelete: viewer.role === 'admin' || doc.createdBy === viewer.id,
+  mayDelete: mayDeleteRecord(doc.createdBy, viewer),
 })
 export type OrgSummary = ReturnType<typeof orgSummary>
 
@@ -497,7 +498,7 @@ export async function networkState(viewer: Viewer) {
       about: doc.about ?? '',
       createdBy: doc.createdBy,
       mayEdit: isCrm(viewer),
-      mayDelete: isCrm(viewer) && (viewer.role === 'admin' || doc.createdBy === viewer.id),
+      mayDelete: mayDeleteRecord(doc.createdBy, viewer),
       people: doc.people
         .filter((link) => list.some((person) => person.id === link.personId))
         .map(({ personId, role }) => ({ personId, role })),
@@ -574,10 +575,11 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
   const rights = { kind, memberId: doc.memberId, createdBy: doc.createdBy }
   if (!mayEdit(rights, viewer)) return 'forbidden'
   // A person added by hand who becomes an alumnus (or a contact) brings the fields of the new kind along.
-  const wanted = (raw as { kind?: unknown } | null)?.kind
-  const parsed = parsePersonPatch(raw, !account && (wanted === 'alumni' || wanted === 'external') ? wanted : kind)
-  if (!parsed) return 'invalid'
-  const patch = allowedPatch(parsed, { ...rights, contactShared: doc.contactShared === true }, viewer)
+  const save = parsePersonSave(raw, kind, !account)
+  if (!save) return 'invalid'
+  const patch = allowedPatch(save.patch, { ...rights, contactShared: doc.contactShared === true }, viewer)
+  // allowedPatch keeps `kind` only for whoever may change it, so the consent below follows a real switch.
+  const becomesAlumni = save.becomesAlumni && patch.kind === 'alumni'
   if (!(await knownReferences(patch, doc._id))) return 'invalid'
   if (
     patch.team !== undefined &&
@@ -654,6 +656,7 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
           },
         }),
     ...(nextKind === 'external' && { expiresAt: new Date(now.getTime() + EXTERNAL_TTL_MS) }),
+    ...(becomesAlumni && { listedAt: now }),
     updatedBy: viewer.id,
     updatedAt: now,
     changedAt: now,
@@ -662,8 +665,10 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
     { _id: doc._id },
     {
       $set: set,
-      // A contact that became an alumnus no longer expires (only contacts do, privacy policy).
+      // A contact that became an alumnus (with consent, parsePersonSave) no longer expires (only contacts do, privacy
+      // policy); an alumnus who became a contact has no consent to stand in the network any more.
       ...(nextKind !== 'external' && doc.expiresAt && { $unset: { expiresAt: '' } }),
+      ...(nextKind === 'external' && doc.listedAt && { $unset: { listedAt: '' } }),
       ...(account && {
         $setOnInsert: { kind, memberId: doc.memberId, createdBy: doc.createdBy, createdAt: doc.createdAt },
       }),
@@ -788,7 +793,7 @@ export async function removeEntry(id: string, entryId: string, viewer: Viewer) {
   const { people } = await collections()
   const doc = await people.findOne({ _id: id, 'entries.id': entryId }, { projection: { 'entries.$': 1 } })
   if (!doc?.entries?.[0]) return 'unknown'
-  if (doc.entries[0].by !== viewer.id && viewer.role !== 'admin') return 'forbidden'
+  if (!mayDeleteRecord(doc.entries[0].by, viewer)) return 'forbidden'
   await people.updateOne(
     { _id: id },
     { $pull: { entries: { id: entryId } }, $set: { updatedBy: viewer.id, updatedAt: new Date() } },
@@ -830,7 +835,7 @@ export async function deleteOrg(id: string, viewer: Viewer) {
   const { orgs, people } = await collections()
   const org = await orgs.findOne({ _id: id }, { projection: { createdBy: 1 } })
   if (!org) return 'unknown'
-  if (viewer.role !== 'admin' && org.createdBy !== viewer.id) return 'forbidden'
+  if (!mayDeleteRecord(org.createdBy, viewer)) return 'forbidden'
   await orgs.deleteOne({ _id: id })
   await people.updateMany({ organizationId: id }, { $set: { organizationId: '', updatedAt: new Date() } })
   return 'deleted'
@@ -985,7 +990,7 @@ export async function deleteEvent(id: string, viewer: Viewer) {
   const { events } = await collections()
   const doc = await events.findOne({ _id: id }, { projection: { createdBy: 1 } })
   if (!doc) return 'unknown'
-  if (viewer.role !== 'admin' && doc.createdBy !== viewer.id) return 'forbidden'
+  if (!mayDeleteRecord(doc.createdBy, viewer)) return 'forbidden'
   await events.deleteOne({ _id: id })
   return 'deleted'
 }
