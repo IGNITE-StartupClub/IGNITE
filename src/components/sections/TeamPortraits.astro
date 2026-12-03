@@ -3,7 +3,7 @@
  * Team portraits grouped by team: the board, then the teams in openTeams order, each with its name as a heading. The
  * last team's grid ends with a tile that links to the join page.
  * The photos carry no names, so they have an empty alt text and the team heading describes them.
- * Props: none. Data: subscribePage, openTeams and memberArea.team.board via getCopy(), portraitTeams for the grouping.
+ * Props: none. Data: subscribePage, openTeams and memberArea.network.directory.groupNames via getCopy(), portraitTeams for the grouping.
  */
 import { Image } from 'astro:assets'
 import Section from '../ui/Section.astro'
@@ -11,13 +11,12 @@ import { getCopy } from '../../data/copy'
 import { localizePath, resolveLocale } from '../../lib/i18n'
 import { teamNames } from '../../data/openTeams'
 import { portraitTeams } from '../../data/teamPortraits'
-import { groupPortraits } from '../../lib/teamPortraits'
-import { BOARD_GROUP } from '../../lib/memberRoster'
+import { BOARD_GROUP, groupPortraits } from '../../lib/teamPortraits'
 
 const locale = resolveLocale(Astro.currentLocale)
 const { subscribePage, openTeams, memberArea } = getCopy(locale)
 const photos = import.meta.glob<ImageMetadata>('../../assets/photos/team/*.jpg', { eager: true, import: 'default' })
-const names = { ...teamNames(openTeams), [BOARD_GROUP]: memberArea.team.board.name }
+const names = { ...teamNames(openTeams), [BOARD_GROUP]: memberArea.network.directory.groupNames.board }
 const groups = groupPortraits(photos, portraitTeams, [BOARD_GROUP, ...openTeams.map(({ id }) => id)])
 ---
 

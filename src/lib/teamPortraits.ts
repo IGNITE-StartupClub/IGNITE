@@ -2,6 +2,9 @@
  * Groups the team portraits on the Community page by team. Free of local imports, so node --test runs it.
  */
 
+/** Group id of the board, which belongs to no team. */
+export const BOARD_GROUP = 'board'
+
 /** Team id → portrait numbers (the `NN` of `portrait-NN.jpg`), in the order they appear. */
 export type PortraitTeams = Record<string, readonly string[]>
 
