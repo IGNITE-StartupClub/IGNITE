@@ -23,8 +23,12 @@ const requestHeaders = { 'User-Agent': 'IGNITE-Website (+https://ignite-startupc
 const REQUEST_TIMEOUT_MS = 5000
 // Every members page with events and /events read this, and Luma answers slower than everything else on those pages.
 const CACHE_MS = 5 * 60_000
-// A failure stays short: the pages say the calendar is incomplete and the calendar feed answers 503 meanwhile.
+// A failure stays short. Without an earlier answer to fall back on, the pages say the calendar is incomplete and the
+// calendar feed answers 503 meanwhile.
 const FAILURE_CACHE_MS = 30_000
+// How old an answer may be and still be shown while a newer one loads. Events change rarely, but a day-old list
+// would show an event that has started as upcoming.
+const STALE_MAX_MS = 60 * 60_000
 // An event page measured 170 KB (2026-11-11); anything far larger is not an event page.
 const PAGE_MAX_BYTES = 2_000_000
 
@@ -140,21 +144,63 @@ async function fetchEvents(locale: Locale, period: EventPeriod): Promise<LumaEve
   }
 }
 
-const cache = new Map<string, { until: number; events: Promise<LumaEvent[] | null> }>()
+interface CacheEntry {
+  /** Until then `events` is served without asking Luma. */
+  until: number
+  events: Promise<LumaEvent[] | null>
+  /** The last answer Luma gave, and when, so a page can show it while a newer one loads. */
+  good: { events: LumaEvent[]; at: number } | null
+  refreshing: boolean
+}
+
+const cache = new Map<string, CacheEntry>()
+
+/** Asks Luma; a failure falls back to `good`, the last answer, and is asked again after FAILURE_CACHE_MS. */
+function startFetch(locale: Locale, period: EventPeriod, good: CacheEntry['good']): CacheEntry {
+  const fetched = fetchEvents(locale, period)
+  const entry: CacheEntry = {
+    until: Date.now() + CACHE_MS,
+    events: fetched.then((events) => events ?? good?.events ?? null),
+    good,
+    refreshing: false,
+  }
+  void fetched.then((events) => {
+    if (events) entry.good = { events, at: Date.now() }
+    else entry.until = Date.now() + FAILURE_CACHE_MS
+  })
+  return entry
+}
 
 /**
  * Like getEvents, but returns null when Luma is unreachable so a page can link to the calendar instead of failing.
- * Kept per instance for CACHE_MS, and requests arriving together share one call.
+ * Kept per instance for CACHE_MS, and requests arriving together share one call. After that a request gets the last
+ * answer at once while Luma is asked in the background (stale-while-revalidate), because with few members most loads
+ * come after the five minutes, and Luma took 670 ms from fra1 (2026-12-03). Only an answer older than STALE_MAX_MS,
+ * or none, makes the request wait.
  */
 export function loadEvents(locale: Locale, period: EventPeriod): Promise<LumaEvent[] | null> {
   const key = `${locale}:${period}`
   const cached = cache.get(key)
-  if (cached && Date.now() < cached.until) return cached.events
-  const entry = { until: Date.now() + CACHE_MS, events: fetchEvents(locale, period) }
+  const now = Date.now()
+  if (cached && now < cached.until) return cached.events
+  const good = cached?.good
+  if (cached && good && now - good.at < STALE_MAX_MS) {
+    if (!cached.refreshing) {
+      cached.refreshing = true
+      const next = startFetch(locale, period, good)
+      // On Vercel an instance may be suspended after the response; the refresh then finishes on its next request.
+      void next.events.then(() => {
+        if (next.good !== good) cache.set(key, next)
+        else {
+          cached.refreshing = false
+          cached.until = Date.now() + FAILURE_CACHE_MS
+        }
+      })
+    }
+    return Promise.resolve(good.events)
+  }
+  const entry = startFetch(locale, period, null)
   cache.set(key, entry)
-  void entry.events.then((events) => {
-    if (!events) entry.until = Date.now() + FAILURE_CACHE_MS
-  })
   return entry.events
 }
 
