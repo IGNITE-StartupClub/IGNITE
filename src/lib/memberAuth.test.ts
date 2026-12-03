@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import {
+  activityStale,
   afterLoginPath,
   CODE_LENGTH,
   codeKey,
@@ -322,4 +323,11 @@ test('feedbackQuotaId is one keyed counter per member and day', () => {
   // Without the server secret nobody can recompute it from the member id.
   assert.notEqual(feedbackQuotaId('65f0c0ffee0000000000abcd', '2026-11-13', feedbackKey('b'.repeat(64))), id)
   assert.notDeepEqual(feedbackKey('a'.repeat(64)), codeKey('a'.repeat(64)))
+})
+
+test('activityStale: stamps a member without a stamp and one older than the interval', () => {
+  const now = Date.parse('2026-12-03T12:00:00Z')
+  assert.equal(activityStale(undefined, now), true)
+  assert.equal(activityStale(new Date('2026-12-03T11:50:00Z'), now), false)
+  assert.equal(activityStale(new Date('2026-12-03T11:45:00Z'), now), true)
 })

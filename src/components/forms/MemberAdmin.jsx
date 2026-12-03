@@ -12,7 +12,7 @@
  */
 import React, { useEffect, useRef, useState } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, Download, ListFilter, Plus, X } from 'lucide-react'
-import { filterMembers, formatDateTime, memberStatus, relativeTime, toCsv } from '../../lib/memberTable'
+import { filterMembers, formatDateTime, lastActiveAt, memberStatus, relativeTime, toCsv } from '../../lib/memberTable'
 import { BUTTON_BASE, fill, Menu, MENU_ITEM, PRIMARY_BUTTON, SearchField, TOOL_BUTTON } from './memberUi'
 import { SELECT, TeamSelect } from './tasks/taskUi'
 import './forms.css'
@@ -129,8 +129,19 @@ export default function MemberAdmin({ copy, initialMembers, teams, currentEmail,
   }
 
   const roleLabel = (member) => copy.roles[member.role]
-  const lastLogin = (member) =>
-    member.lastLoginAt ? relativeTime(member.lastLoginAt, now, locale) : member.hasPassword ? '–' : copy.never
+  const lastActive = (member) => {
+    const at = lastActiveAt(member)
+    return at ? relativeTime(at, now, locale) : member.hasPassword ? '–' : copy.never
+  }
+  // Exact times on hover; the login shows apart, because a session lasts 30 days.
+  const activeTitle = (member) =>
+    [
+      [copy.columns.lastActive, lastActiveAt(member)],
+      [copy.columns.lastLogin, member.lastLoginAt],
+    ]
+      .filter(([, at]) => at)
+      .map(([label, at]) => `${label}: ${formatDateTime(at, locale)}`)
+      .join('\n') || undefined
 
   const exportCsv = () => {
     const { columns } = copy
@@ -141,11 +152,12 @@ export default function MemberAdmin({ copy, initialMembers, teams, currentEmail,
       copy.positions[member.position],
       teams[member.team] ?? '',
       copy.status[memberStatus(member)],
+      lastActiveAt(member) ? formatDateTime(lastActiveAt(member), locale) : '',
       member.lastLoginAt ? formatDateTime(member.lastLoginAt, locale) : '',
       formatDateTime(member.addedAt, locale),
     ])
     const csv = toCsv(
-      [[copy.emailLabel, columns.name, columns.role, columns.position, columns.team, columns.status, columns.lastLogin, columns.addedAt], ...rows],
+      [[copy.emailLabel, columns.name, columns.role, columns.position, columns.team, columns.status, columns.lastActive, columns.lastLogin, columns.addedAt], ...rows],
       locale,
     )
     const link = document.createElement('a')
@@ -252,7 +264,7 @@ export default function MemberAdmin({ copy, initialMembers, teams, currentEmail,
                   {copy.columns.team}
                 </th>
                 <th scope="col" className={headClass}>
-                  {copy.columns.lastLogin}
+                  {copy.columns.lastActive}
                 </th>
                 <th scope="col" className={headClass}>
                   {copy.columns.status}
@@ -318,9 +330,9 @@ export default function MemberAdmin({ copy, initialMembers, teams, currentEmail,
                     </td>
                     <td
                       className="whitespace-nowrap px-4 py-3 font-medium text-fg"
-                      title={member.lastLoginAt ? formatDateTime(member.lastLoginAt, locale) : undefined}
+                      title={activeTitle(member)}
                     >
-                      {lastLogin(member)}
+                      {lastActive(member)}
                     </td>
                     <td className="px-4 py-3">
                       <span

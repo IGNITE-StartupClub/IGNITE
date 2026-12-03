@@ -2000,6 +2000,7 @@ export const memberArea = {
         role: 'Rolle',
         position: 'Position',
         team: 'Team',
+        lastActive: 'Zuletzt aktiv',
         lastLogin: 'Letzte Anmeldung',
         status: 'Status',
         addedAt: 'Hinzugefügt',

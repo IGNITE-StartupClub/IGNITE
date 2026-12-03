@@ -12,6 +12,7 @@ import { defineMiddleware } from 'astro:middleware'
 import { refusedRequestUrl } from './lib/connectionsStore'
 import { logError } from './lib/errorLog'
 import {
+  activityStale,
   isAdminPath,
   isAlumniApiPath,
   isAlumniPath,
@@ -25,7 +26,7 @@ import {
   memberPagePath,
   SESSION_COOKIE,
 } from './lib/memberAuth'
-import { findSession } from './lib/members'
+import { findSession, recordActivity } from './lib/members'
 
 const SECURITY_HEADERS = {
   // Member pages and answers must never land in a shared cache.
@@ -59,6 +60,7 @@ async function guard(context: APIContext, next: MiddlewareNext): Promise<Respons
     return next()
   }
 
+  let activity: Promise<void> | undefined
   if (isProtectedPath(pathname) || isProtectedApiPath(pathname)) {
     const token = context.cookies.get(SESSION_COOKIE)?.value
     const member = token ? await findSession(token) : null
@@ -91,9 +93,16 @@ async function guard(context: APIContext, next: MiddlewareNext): Promise<Respons
       return secure(context.redirect(refusedRequestUrl(context.url) ?? memberHomePath(locale!), 303))
     }
     context.locals.member = member
+    if (activityStale(member.lastSeenAt, Date.now())) {
+      // Only feeds "zuletzt aktiv" on the admin page, so a failed write is logged and the request goes on.
+      activity = recordActivity(member.id).catch((err) => logError('recordActivity', err))
+    }
   }
 
-  return secure(await next())
+  // The write runs beside the page, so it adds no round trip; awaited, because Vercel may freeze the function after
+  // the response.
+  const [response] = await Promise.all([next(), activity])
+  return secure(response)
 }
 
 function secure(response: Response): Response {
