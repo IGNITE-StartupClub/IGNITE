@@ -161,14 +161,16 @@ test('deleting needs the CRM teams: whoever added a record loses the right when 
   assert.equal(mayDeleteRecord('m6', admin), true)
 })
 
-test('teamleads delete what others added, but no accounts', () => {
+test('teamleads and the board delete what others added, but no accounts', () => {
   assert.equal(mayDelete(contact, teamlead), true)
   assert.equal(mayDelete(alumniByHand, teamlead), true)
   assert.equal(mayDelete(ownProfile, teamlead), false)
   assert.equal(mayDelete(alumniLogin, teamlead), false)
   assert.equal(mayDeleteRecord('m6', teamlead), true)
   assert.equal(mayDeleteRecord('m6', { ...teamlead, position: 'alumni' }), false)
-  assert.equal(mayDeleteRecord('m6', board), false)
+  assert.equal(mayDeleteRecord('m6', board), true)
+  assert.equal(mayDelete(contact, board), true)
+  assert.equal(mayDelete(ownProfile, board), false)
 })
 
 test('a contact becomes an alumnus only with consent', () => {
