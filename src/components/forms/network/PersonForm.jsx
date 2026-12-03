@@ -215,6 +215,8 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
   const relations = values.relations ?? []
   const types = kind === 'alumni' ? ['alumni', ...relations] : relations
 
+  // A contact who becomes an alumnus needs the same consent as a new alumnus (network.ts parsePersonSave).
+  const asksConsent = kind === 'alumni' && (adding || (!account && startKind === 'external'))
   const dirty = JSON.stringify(values) !== JSON.stringify(opened) || (adding && listed)
   const shows = (key) => key in values
 
@@ -306,7 +308,10 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
     }
     const changes = changedFields(payload(opened), sent)
     if (!Object.keys(changes).length) return dialogRef.current.close()
-    const data = await run({ action: 'save', id: person.id, person: changes }, { onError: setError })
+    const data = await run(
+      { action: 'save', id: person.id, person: { ...changes, ...(asksConsent && changes.kind && { listed }) } },
+      { onError: setError },
+    )
     if (!data) return
     dialogRef.current.close()
     onSaved(person.id)
@@ -746,7 +751,7 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
             text('publicNote', { maxLength: 300, placeholder: f.publicNotePlaceholder })}
         </Group>
 
-        {adding && kind === 'alumni' && (
+        {asksConsent && (
           <label className="choice">
             <input type="checkbox" checked={listed} required onChange={(e) => setListed(e.target.checked)} />
             {f.listed}
