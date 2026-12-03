@@ -723,12 +723,13 @@ export const mayEdit = (person: PersonRights, viewer: Viewer): boolean =>
 export const mayCreate = (viewer: Viewer): boolean => isCrm(viewer)
 
 /**
- * Deleting a record (person, organisation, event) or a logged entry: admins and teamleads everything, everyone else in
- * a CRM team what they added (decided 2026-12-03). Leaving the CRM teams or becoming an alumnus ends the right, because
- * only the CRM teams keep the contacts.
+ * Deleting a record (person, organisation, event) or a logged entry: admins, the board and teamleads everything,
+ * everyone else in a CRM team what they added (decided 2026-12-03). Leaving the CRM teams or becoming an alumnus ends
+ * the right, because only the CRM teams keep the contacts.
  */
 export const mayDeleteRecord = (createdBy: string, viewer: Viewer): boolean =>
-  viewer.role === 'admin' || (isCrm(viewer) && (createdBy === viewer.id || viewer.position === 'teamlead'))
+  viewer.role === 'admin' ||
+  (isCrm(viewer) && (createdBy === viewer.id || viewer.position === 'teamlead' || viewer.position === 'board'))
 
 /** Only people added by hand can be deleted (mayDeleteRecord). Accounts end on the admin page. */
 export const mayDelete = (person: PersonRights, viewer: Viewer): boolean =>
