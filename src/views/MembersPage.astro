@@ -23,6 +23,7 @@ import { resolveLocale } from '../lib/i18n'
 import { memberHomePath, memberPagePath } from '../lib/memberAuth'
 import { dayDate, dayLabel, nextEvent, openTasks, showsTeamChoice, splitName, unassignedCount } from '../lib/memberHome'
 import { displayName } from '../lib/members'
+import { CRM_TEAMS } from '../lib/network'
 import { withOwnEvents } from '../lib/ownEvents'
 import { loadTaskEvents } from '../lib/taskEvents'
 import { berlinDay, isEvent, progress, type TeamId } from '../lib/tasks'
@@ -92,6 +93,7 @@ const tasksUrl = memberPagePath('tasks', locale)
           welcome={home.welcome}
           name={greeting}
           teams={teamChoices}
+          locked={member.role === 'admin' ? [] : CRM_TEAMS.filter((id) => id !== member.team)}
           current={{
             firstName: member.firstName ?? guessedName.firstName,
             lastName: member.lastName ?? guessedName.lastName,
