@@ -36,7 +36,8 @@ void loadTaskEvents('de')
 const timing = serverTimer()
 const [{ events, complete }, state] = await Promise.all([
   timing.time('events', loadTaskEvents(locale)),
-  timing.time('workspace', workspaceState(actor)),
+  // The parts of the workspace show beside its total, so a slow load names the read that held it up.
+  timing.time('workspace', workspaceState(actor, { time: timing.time })),
 ])
 Astro.response.headers.set('Server-Timing', timing.header())
 const calendar = events.map(({ startAt, endAt, ...event }) => ({

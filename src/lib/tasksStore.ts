@@ -246,14 +246,27 @@ export const sessionActor = (member: Pick<SessionMember, 'id' | 'email' | 'role'
   named: !!(member.firstName && member.lastName),
 })
 
+/**
+ * Records how long a read took, for the Server-Timing header of the tasks page (serverTiming.ts). The stores take it
+ * optionally, so callers without a header pass nothing.
+ */
+export type TimeRead = <T>(name: string, work: Promise<T>) => Promise<T>
+const untimed: TimeRead = (_name, work) => work
+
 /** Name, photo and team of every active member, the only personal data the board shows. */
-async function directory() {
+async function directory(time: TimeRead = untimed) {
   const { members } = await collections()
   const db = await database()
   const [list, photos] = await Promise.all([
     // Alumni keep a login for the Netzwerk only, so nobody assigns them work.
-    members.find({ position: { $ne: 'alumni' } }, { projection: { _id: 1, email: 1, firstName: 1, lastName: 1, signature: 1, team: 1 } }).toArray(),
-    db.collection<{ _id: string; email: string }>('member_photos').find({}, { projection: { _id: 1, email: 1 }, sort: { createdAt: 1 } }).toArray(),
+    time(
+      'members',
+      members.find({ position: { $ne: 'alumni' } }, { projection: { _id: 1, email: 1, firstName: 1, lastName: 1, signature: 1, team: 1 } }).toArray(),
+    ),
+    time(
+      'photos',
+      db.collection<{ _id: string; email: string }>('member_photos').find({}, { projection: { _id: 1, email: 1 }, sort: { createdAt: 1 } }).toArray(),
+    ),
   ])
   const photoIds = new Map(photos.map(({ _id, email }) => [email, _id]))
   return list
@@ -382,13 +395,16 @@ const CURRENT_PROJECTS = [
  * Projects and the member directory: the core of workspaceState, and what the MCP tools read. `archived` brings the
  * archived projects in full, for a TaskWorkspace that has loaded its archive.
  */
-export async function sharedWorkspace(actor: TaskActor, { archived = false } = {}) {
+export async function sharedWorkspace(actor: TaskActor, { archived = false, time = untimed }: { archived?: boolean; time?: TimeRead } = {}) {
   const { projects } = await collections()
   const [list, members] = await Promise.all([
-    archived
-      ? projects.find({}, { ...WITHOUT_ACTIVITY, sort: { updatedAt: -1 } }).toArray()
-      : projects.aggregate<Omit<ProjectDoc, 'activity'> | ArchivedStub>(CURRENT_PROJECTS).toArray(),
-    directory(),
+    time(
+      'projects',
+      archived
+        ? projects.find({}, { ...WITHOUT_ACTIVITY, sort: { updatedAt: -1 } }).toArray()
+        : projects.aggregate<Omit<ProjectDoc, 'activity'> | ArchivedStub>(CURRENT_PROJECTS).toArray(),
+    ),
+    directory(time),
   ])
   const known = new Set(members.map((member) => member.id))
   const sent = list.filter((project): project is Omit<ProjectDoc, 'activity'> => 'tasks' in project)
@@ -402,12 +418,13 @@ export async function sharedWorkspace(actor: TaskActor, { archived = false } = {
 /**
  * Everything the TaskWorkspace island shows: projects, active templates, the member directory and their private tasks.
  */
-export async function workspaceState(actor: TaskActor, options: { archived?: boolean } = {}) {
-  const { templates } = await collections()
+export async function workspaceState(actor: TaskActor, options: { archived?: boolean; time?: TimeRead } = {}) {
+  const time = options.time ?? untimed
+  const { templates } = await time('connect', collections())
   const [shared, templateList, ownTasks] = await Promise.all([
-    sharedWorkspace(actor, options),
-    templates.find({ archivedAt: null }, { sort: { name: 1 } }).toArray(),
-    privateTasks(actor.id),
+    sharedWorkspace(actor, { archived: options.archived, time }),
+    time('templates', templates.find({ archivedAt: null }, { sort: { name: 1 } }).toArray()),
+    time('private', privateTasks(actor.id)),
   ])
   return { ...shared, templates: templateList.map(templateSummary), privateTasks: ownTasks }
 }
