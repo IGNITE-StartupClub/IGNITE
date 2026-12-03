@@ -1,7 +1,7 @@
 /**
  * MongoDB access for the members area. Collections:
  * - `members`: one document per member ({ email, role, addedAt, firstName?, lastName?, team?, position?, passwordHash?,
- *   lastLoginAt?, failedLogins?, lockedUntil?, signature?, errorMails?, onboarding? }). Its `_id` is the member id the tasks
+ *   lastLoginAt?, lastSeenAt?, failedLogins?, lockedUntil?, signature?, errorMails?, onboarding? }). Its `_id` is the member id the tasks
  *   module refers to.
  *   Admins maintain it on the admin page; the first admin comes from scripts/members.mjs.
  * - `member_codes`: one-time codes to set a password (first password or reset), stored as keyed hashes. Each stays an
@@ -12,7 +12,7 @@
  * - `member_photos`: each member's current signature photo, a round PNG (square JPEG if uploaded before) served
  *   publicly by its random id and by the ids of the photos it replaced.
  */
-import { Binary, MongoClient, type ObjectId, type WithId } from 'mongodb'
+import { Binary, MongoClient, ObjectId, type WithId } from 'mongodb'
 import 'dotenv/config'
 import {
   CODE_MAX_ATTEMPTS,
@@ -47,6 +47,8 @@ export interface Member {
   passwordSetAt?: Date
   /** Last successful password login, shown in the admin list. */
   lastLoginAt?: Date
+  /** Last request with a session, written at most every ACTIVITY_INTERVAL_MS (recordActivity). */
+  lastSeenAt?: Date
   failedLogins?: number
   lockedUntil?: Date
   /** Admins only: the signature under the invitations they send, stored when they copy it. */
@@ -217,6 +219,7 @@ const memberSummary = (member: Member, photoId: string | undefined) => ({
   photo: photoId ? photoPath(photoId) : '',
   addedAt: member.addedAt.toISOString(),
   lastLoginAt: member.lastLoginAt?.toISOString() ?? '',
+  lastSeenAt: member.lastSeenAt?.toISOString() ?? '',
   hasPassword: !!member.passwordHash,
   locked: isLocked(member),
 })
@@ -560,7 +563,17 @@ async function lock(email: string): Promise<void> {
 /** After a correct password: resets the failure counter and notes the time for the admin list. */
 export async function recordLogin(email: string): Promise<void> {
   const { members } = await collections()
-  await members.updateOne({ email }, { $set: { lastLoginAt: new Date() }, $unset: { failedLogins: '', lockedUntil: '' } })
+  const now = new Date()
+  await members.updateOne(
+    { email },
+    { $set: { lastLoginAt: now, lastSeenAt: now }, $unset: { failedLogins: '', lockedUntil: '' } },
+  )
+}
+
+/** Notes that the member used the members area now; the middleware calls it when activityStale says so. */
+export async function recordActivity(id: string): Promise<void> {
+  const { members } = await collections()
+  await members.updateOne({ _id: new ObjectId(id) }, { $set: { lastSeenAt: new Date() } })
 }
 
 /**
@@ -607,6 +620,8 @@ export interface SessionMember extends Pick<Member, 'email' | 'firstName' | 'las
   errorMails: boolean
   /** Marks, calendar link and connected apps for the onboarding card, menu badge, dialog and search hint. */
   onboarding: OnboardingState
+  /** For the middleware, which refreshes it through recordActivity. */
+  lastSeenAt?: Date
 }
 
 /**
@@ -669,6 +684,7 @@ export async function findSession(token: string): Promise<SessionMember | null> 
             signature: 1,
             errorMails: 1,
             onboarding: 1,
+            lastSeenAt: 1,
           },
         },
       },
@@ -698,6 +714,7 @@ export async function findSession(token: string): Promise<SessionMember | null> 
       apps: [...new Set(session.apps)],
       mayConnect: connects,
     },
+    lastSeenAt: member.lastSeenAt,
   }
 }
 

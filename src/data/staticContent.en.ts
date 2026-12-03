@@ -1997,6 +1997,7 @@ export const memberArea = {
         role: 'Role',
         position: 'Position',
         team: 'Team',
+        lastActive: 'Last active',
         lastLogin: 'Last login',
         status: 'Status',
         addedAt: 'Added',
