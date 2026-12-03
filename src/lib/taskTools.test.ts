@@ -164,6 +164,50 @@ test('my_tasks sends no member data besides the task', async () => {
   ])
 })
 
+const teamProjects = () => [
+  project({
+    id: 'marketing',
+    team: 'ignite-marketing',
+    tasks: [
+      task({ id: 't-lena', due: '2026-11-20', assignees: [third] }),
+      task({ id: 't-open', due: '', assignees: [] }),
+      task({ id: 't-done', done: true, status: 'done', assignees: [third] }),
+      task({ id: 't-moved', team: 'ignite-hr', assignees: [third] }),
+    ],
+  }),
+  project({ id: 'club', team: 'all', tasks: [task({ id: 't-club', due: '2026-11-10', assignees: [me, third] })] }),
+  project({ id: 'infra', team: 'ignite-infrastructure', tasks: [task({ id: 't-mine', assignees: [me] })] }),
+  project({ id: 'finished', team: 'ignite-marketing', status: 'done', tasks: [task({ id: 't-over', assignees: [third] })] }),
+]
+const ids = (result: Record<string, any>) => result.tasks.map((item: { task_id: string }) => item.task_id)
+
+test('my_tasks with team lists the open tasks of that team and of projects for all teams, with their people', async () => {
+  const result = await setup(teamProjects()).run('my_tasks', { team: 'ignite-marketing' })
+  assert.deepEqual(ids(result), ['t-club', 't-lena', 't-open'])
+  assert.deepEqual(result.tasks[0].assignees, [
+    { member_id: me, name: 'Noah' },
+    { member_id: third, name: 'Lena Müller' },
+  ])
+  assert.equal(result.tasks[0].team, 'all')
+  assert.deepEqual(result.tasks[2].assignees, [])
+})
+
+test('my_tasks with member_id lists the open tasks of that member in every team', async () => {
+  const { run } = setup(teamProjects())
+  assert.deepEqual(ids(await run('my_tasks', { member_id: third })), ['t-moved', 't-club', 't-lena'])
+  assert.deepEqual(ids(await run('my_tasks', { member_id: third, team: 'ignite-hr' })), ['t-moved', 't-club'])
+  const own = await run('my_tasks')
+  assert.deepEqual(ids(own), ['t-mine', 't-club'])
+  assert.equal('assignees' in own.tasks[0], false)
+})
+
+test('my_tasks refuses an unknown team or member', async () => {
+  const { run } = setup(teamProjects())
+  await assert.rejects(run('my_tasks', { team: 'ignite-sales' }), ToolError)
+  await assert.rejects(run('my_tasks', { team: '' }), ToolError)
+  await assert.rejects(run('my_tasks', { member_id: 'd'.repeat(24) }), ToolError)
+})
+
 test('list_projects leaves out archived projects and single tasks, and filters', async () => {
   const projects = [
     project(),

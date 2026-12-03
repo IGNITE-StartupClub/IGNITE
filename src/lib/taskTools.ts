@@ -1,11 +1,11 @@
 /**
- * The tools an AI assistant gets on the tasks module (served by pages/api/mcp.ts). Reading covers the member's tasks,
- * projects, events and the member directory (name and team, never an address), writing only creating and changing tasks,
- * repeating ones and assigning other members included. Nothing deletes or archives. Task texts from other members reach
- * the model and could steer it, so a task goes to others only under ids the model took from find_members, the tool texts
- * tell it to assign only on the member's explicit request, and the apps ask the member before every write. Outcomes and
- * input rules are the same as on the board. Without database access: the route passes the store in, so node --test can
- * load this module.
+ * The tools an AI assistant gets on the tasks module (served by pages/api/mcp.ts). Reading covers the open tasks of the
+ * member, of a team or of another member, projects, events and the member directory (name and team, never an address),
+ * writing only creating and changing tasks, repeating ones and assigning other members included. Nothing deletes or
+ * archives. Task texts from other members reach the model and could steer it, so a task goes to others only under ids
+ * the model took from find_members, the tool texts tell it to assign only on the member's explicit request, and the apps
+ * ask the member before every write. Outcomes and input rules are the same as on the board. Without database access: the
+ * route passes the store in, so node --test can load this module.
  */
 import { ToolError, type McpTool } from './mcp.ts'
 import { isOver, withOwnEvents, type PublicEvent } from './ownEvents.ts'
@@ -18,12 +18,14 @@ import {
   parseProject,
   parseTask,
   parseTaskPatch,
+  parseTeam,
   PRIORITIES,
   progress,
   REPEATS,
   scopedTasks,
   sortTasks,
   TASK_STATUSES,
+  TEAM_IDS,
   type ProjectFields,
   type ProjectState,
   type TaskFields,
@@ -82,6 +84,13 @@ function knownMembers(value: unknown, directory: Directory): string[] {
   return ids
 }
 
+/** Ids of removed members stay on tasks; they drop out here like on the board. */
+const assigneesOf = (ids: string[], directory: Directory) =>
+  ids.flatMap((id) => {
+    const member = directory.find((item) => item.id === id)
+    return member ? [{ member_id: member.id, name: member.name }] : []
+  })
+
 const searchable = (value: string) => value.toLocaleLowerCase('de').normalize('NFKD').replace(/\p{M}/gu, '')
 
 function recordId(value: unknown): string {
@@ -101,15 +110,23 @@ export function taskTools(me: string, store: TaskToolStore, now: () => number = 
   return [
     {
       name: 'my_tasks',
-      title: 'Meine Aufgaben',
+      title: 'Offene Aufgaben',
       description:
-        'Die offenen Aufgaben des Mitglieds ohne seine privaten Aufgaben, früheste Frist zuerst. group ist overdue (überfällig), week (diese Woche), later oder none (ohne Frist).',
-      inputSchema: schema({}),
+        'Offene Aufgaben ohne private, früheste Frist zuerst: ohne Angaben die des Mitglieds, mit team die eines Teams (Projekte für alle Teams eingeschlossen), mit member_id die einer Person; beides zusammen grenzt weiter ein. group ist overdue (überfällig), week (diese Woche), later oder none (ohne Frist).',
+      inputSchema: schema({
+        team: field('Kennung des Teams wie bei find_members', { enum: TEAM_IDS }),
+        member_id: field('Kennung aus find_members'),
+      }),
       annotations: READ,
-      run: async () => {
-        const { projects } = await store.workspace()
-        const scope = { team: ALL_TEAMS, myTeam: '', onlyMine: true, query: '' }
-        const tasks = sortTasks(scopedTasks(projects, scope, me, today()).filter((task) => !task.done))
+      run: async ({ team, member_id }) => {
+        const { projects, members } = await store.workspace()
+        const teamId = team === undefined ? null : parseTeam(team)
+        if (team !== undefined && !teamId) throw new ToolError(`Unbekanntes Team. Kennungen: ${TEAM_IDS.join(', ')}.`)
+        const person = member_id === undefined ? null : knownMembers([member_id], members)[0]
+        // myTeam stays '', so a team's list does not take in what the member holds in other teams.
+        const scope = { team: teamId ?? ALL_TEAMS, myTeam: '', onlyMine: !teamId || !!person, query: '' }
+        const tasks = sortTasks(scopedTasks(projects, scope, person ?? me, today()).filter((task) => !task.done))
+        const filtered = teamId !== null || person !== null
         return {
           today: today(),
           tasks: tasks.map((task) => ({
@@ -121,6 +138,7 @@ export function taskTools(me: string, store: TaskToolStore, now: () => number = 
             priority: task.priority,
             status: task.status,
             group: task.group,
+            ...(filtered ? { team: task.team, assignees: assigneesOf(task.assignees, members) } : {}),
           })),
         }
       },
@@ -186,10 +204,7 @@ export function taskTools(me: string, store: TaskToolStore, now: () => number = 
             status: task.status,
             due: task.due,
             priority: task.priority,
-            assignees: task.assignees.flatMap((memberId) => {
-              const member = members.find((item) => item.id === memberId)
-              return member ? [{ member_id: member.id, name: member.name }] : []
-            }),
+            assignees: assigneesOf(task.assignees, members),
             repeat: task.repeat ?? '',
           })),
         }
