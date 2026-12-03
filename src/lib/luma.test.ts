@@ -41,6 +41,8 @@ test('asks Luma once per five minutes, also for requests arriving together', asy
   mock.timers.tick(60_000)
   await loadEvents('de', 'future')
   assert.equal(calls.count, 2)
+  // That call asked Luma in the background; let it finish under this test's clock, not the next test's.
+  await new Promise((resolve) => setImmediate(resolve))
 })
 
 test('keeps the languages apart, because the addresses differ', async () => {
@@ -61,6 +63,57 @@ test('tries again soon after a failure instead of keeping it for five minutes', 
   mock.timers.tick(30_000)
   await loadEvents('de', 'future')
   assert.equal(calls.count, 2)
+})
+
+const settle = () => new Promise((resolve) => setImmediate(resolve))
+
+test('after five minutes answers at once with the last events and asks Luma in the background', async () => {
+  startAt(4_000_000_000)
+  countedFetch(() => Response.json({ entries: [] }))
+  const first = await loadEvents('en', 'future')
+  mock.timers.tick(6 * 60_000)
+  // Luma hangs: a request that waited for it would never finish.
+  let answer!: (response: Response) => void
+  let asked = 0
+  globalThis.fetch = () => {
+    asked++
+    return new Promise<Response>((resolve) => (answer = resolve))
+  }
+  assert.equal(await loadEvents('en', 'future'), first)
+  assert.equal(await loadEvents('en', 'future'), first)
+  assert.equal(asked, 1)
+  answer(Response.json({ entries: [] }))
+  await settle()
+  const fresh = await loadEvents('en', 'future')
+  assert.notEqual(fresh, first)
+  assert.equal(asked, 1)
+})
+
+test('keeps the last events when the background request fails, and asks again after 30 seconds', async () => {
+  startAt(5_000_000_000)
+  mock.method(console, 'error', () => {})
+  countedFetch(() => Response.json({ entries: [] }))
+  const first = await loadEvents('en', 'past')
+  mock.timers.tick(6 * 60_000)
+  const calls = countedFetch(() => new Response('', { status: 429 }))
+  assert.equal(await loadEvents('en', 'past'), first)
+  await settle()
+  assert.equal(await loadEvents('en', 'past'), first)
+  assert.equal(calls.count, 1)
+  mock.timers.tick(30_000)
+  assert.equal(await loadEvents('en', 'past'), first)
+  assert.equal(calls.count, 2)
+  await settle()
+})
+
+test('waits for Luma when the last events are older than an hour', async () => {
+  startAt(6_000_000_000)
+  countedFetch(() => Response.json({ entries: [] }))
+  const first = await loadEvents('de', 'past')
+  mock.timers.tick(61 * 60_000)
+  const calls = countedFetch(() => Response.json({ entries: [] }))
+  assert.notEqual(await loadEvents('de', 'past'), first)
+  assert.equal(calls.count, 1)
 })
 
 // Shaped like Luma's answers of 2026-11-11, with made-up content: the repository is public.
