@@ -1,6 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { filterMembers, formatDateTime, memberStatus, relativeTime, toCsv, type TableMember } from './memberTable.ts'
+import {
+  filterMembers,
+  formatDateTime,
+  lastActiveAt,
+  memberStatus,
+  relativeTime,
+  toCsv,
+  type TableMember,
+} from './memberTable.ts'
 
 const member = (overrides: Partial<TableMember>): TableMember => ({
   email: 'a@example.com',
@@ -8,6 +16,7 @@ const member = (overrides: Partial<TableMember>): TableMember => ({
   role: 'member',
   addedAt: '2026-01-01T00:00:00.000Z',
   lastLoginAt: '',
+  lastSeenAt: '',
   hasPassword: true,
   locked: false,
   ...overrides,
@@ -57,4 +66,19 @@ test('toCsv quotes separators and defuses formulas', () => {
   )
   assert.equal(csv, '﻿E-Mail;Name\r\na@example.com;"\'=HYPERLINK(""x"")"\r\nb@example.com;"Müller; Anna"\r\n')
   assert.equal(toCsv([['a', 'b,c']], 'en'), '﻿a,"b,c"\r\n')
+})
+
+test('lastActiveAt: the later of activity and login, else empty', () => {
+  assert.equal(lastActiveAt(member({})), '')
+  // Members who logged in before activity was recorded.
+  assert.equal(lastActiveAt(member({ lastLoginAt: '2026-11-01T10:00:00.000Z' })), '2026-11-01T10:00:00.000Z')
+  assert.equal(
+    lastActiveAt(member({ lastLoginAt: '2026-11-01T10:00:00.000Z', lastSeenAt: '2026-12-02T18:30:00.000Z' })),
+    '2026-12-02T18:30:00.000Z',
+  )
+  // The activity stamp is throttled, so a fresh login can be newer.
+  assert.equal(
+    lastActiveAt(member({ lastLoginAt: '2026-12-02T18:40:00.000Z', lastSeenAt: '2026-12-02T18:30:00.000Z' })),
+    '2026-12-02T18:40:00.000Z',
+  )
 })

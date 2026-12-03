@@ -10,6 +10,8 @@ export interface TableMember {
   role: 'member' | 'admin'
   addedAt: string
   lastLoginAt: string
+  /** Last request in the members area, written at most every 15 minutes (ACTIVITY_INTERVAL_MS). */
+  lastSeenAt: string
   hasPassword: boolean
   locked: boolean
 }
@@ -36,6 +38,14 @@ export function filterMembers<T extends TableMember>(
       (!needle || member.email.includes(needle) || member.name.toLowerCase().includes(needle)),
   )
 }
+
+/**
+ * When the member was last active: the later of their last request and their last login. Login alone undercounts,
+ * because a session lasts 30 days; the login still counts for members from before activity was recorded.
+ * ISO strings of the same format compare like dates.
+ */
+export const lastActiveAt = (member: Pick<TableMember, 'lastLoginAt' | 'lastSeenAt'>): string =>
+  member.lastSeenAt > member.lastLoginAt ? member.lastSeenAt : member.lastLoginAt
 
 // Fixed zone: the island renders on the server (UTC) and again in the browser, and both must print the same text.
 const TIME_ZONE = 'Europe/Berlin'

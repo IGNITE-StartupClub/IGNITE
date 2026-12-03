@@ -128,12 +128,6 @@ const memberLocale = memberAreaLocale(Astro.url.pathname)
     <meta name="apple-mobile-web-app-title" content="IGNITE" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="sitemap" type="application/xml" href="/sitemap-index.xml" />
-
-    <script async src="https://plausible.io/js/pa-8RFRHH2yFxceEm9sT_OoQ.js"></script>
-    <script is:inline>
-      window.plausible=window.plausible||function(){(plausible.q=plausible.q||[]).push(arguments)},plausible.init=plausible.init||function(i){plausible.o=i||{}};
-      plausible.init()
-    </script>
   </head>
   <body class:list={[!bare && memberLocale && 'member-area']}>
     <a

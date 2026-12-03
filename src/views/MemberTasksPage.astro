@@ -11,9 +11,11 @@ import Section from '../components/ui/Section.astro'
 import TaskWorkspace from '../components/forms/TaskWorkspace.jsx'
 import { getCopy } from '../data/copy'
 import { teamNames } from '../data/openTeams'
+import { logError } from '../lib/errorLog'
 import { resolveLocale } from '../lib/i18n'
 import { memberPagePath } from '../lib/memberAuth'
 import { showsTasksTour } from '../lib/onboarding'
+import { serverTimer } from '../lib/serverTiming'
 import { berlinClock, berlinDay } from '../lib/tasks'
 import { loadTaskEvents } from '../lib/taskEvents'
 import { sessionActor, syncEvents, workspaceState } from '../lib/tasksStore'
@@ -23,13 +25,20 @@ const { memberArea, openTeams } = getCopy(locale)
 const { tasks } = memberArea
 const actor = sessionActor(Astro.locals.member!)
 
-// The projects do not wait for the calendar: a refreshed event snapshot shows with the next load. Snapshots are stored
-// once for both languages, in German like the link in the tasks API, otherwise every English load rewrote the place.
+// The page does not wait for the snapshot sync: it shows the state it read, and a refreshed event snapshot shows with
+// the next load. Awaited, the sync's Luma call and its reads and writes held up the first load every five minutes.
+// It is idempotent, so an instance that Vercel suspends after the response only finishes it on its next request.
+// Snapshots are stored once for both languages, in German like the link in the tasks API, otherwise every English
+// load rewrote the place.
+void loadTaskEvents('de')
+  .then((german) => syncEvents(german.events, german.complete))
+  .catch((err) => logError('Syncing event snapshots', err))
+const timing = serverTimer()
 const [{ events, complete }, state] = await Promise.all([
-  loadTaskEvents(locale),
-  workspaceState(actor),
-  loadTaskEvents('de').then((german) => syncEvents(german.events, german.complete)),
+  timing.time('events', loadTaskEvents(locale)),
+  timing.time('workspace', workspaceState(actor)),
 ])
+Astro.response.headers.set('Server-Timing', timing.header())
 const calendar = events.map(({ startAt, endAt, ...event }) => ({
   ...event,
   day: berlinDay(startAt.getTime()),

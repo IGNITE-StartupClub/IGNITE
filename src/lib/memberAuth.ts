@@ -18,6 +18,15 @@ export const LOGIN_LOCK_SECONDS = 15 * 60
  * for many members. Generous, because a university network puts many members behind one address.
  */
 export const LOGIN_MAX_FAILURES_PER_CLIENT = 30
+
+/**
+ * How often a member's `lastSeenAt` is written at most. Every members area request reads the session, but a write per
+ * request would cost a database round trip each time; "zuletzt aktiv" only needs to be right to a quarter hour.
+ */
+export const ACTIVITY_INTERVAL_MS = 15 * 60 * 1000
+
+export const activityStale = (lastSeenAt: Date | undefined, now: number): boolean =>
+  !lastSeenAt || now - lastSeenAt.getTime() >= ACTIVITY_INTERVAL_MS
 export const PASSWORD_MIN_LENGTH = 10
 export const PASSWORD_MAX_LENGTH = 128
 
