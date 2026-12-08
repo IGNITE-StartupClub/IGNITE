@@ -4,10 +4,14 @@
 
 import { escapeHtml } from './escapeHtml';
 import { WHATSAPP_INVITE_URL } from './links';
-import { button, renderMemberEmail, signOff, stepCards, text } from './memberLayout';
+import { button, renderMemberEmail, signOff, stepCards, text, type Signer } from './memberLayout';
 
-// The People team runs the introductory conversations, so applicants see who will contact them.
-const SENDERS = ['Freya Groß', 'Emma Siemer'];
+// The HR teamleads run the introductory conversations, so applicants see who will contact them. The photo ids are
+// their uploads in member_photos (as of 2026-12-08); a later upload keeps these ids working (formerIds).
+const SIGNERS: Signer[] = [
+  { name: 'Freya Groß', photoId: 'WpVusUVNUQXuAS9XmX84GmKzKfDeuMOKnNSfnxbiWAE' },
+  { name: 'Emma Siemer', photoId: 'bJOUtCOFCVIXzQ2jIWf9yGRFeRzM9_HN4NZ7D5NfsbY' },
+];
 
 export function getApplicationConfirmationSubject(): string {
   return 'Danke für deine Bewerbung – IGNITE Startup Club';
@@ -29,7 +33,7 @@ export function getApplicationConfirmationEmailHTML(name: string): string {
       ]),
       text('Bis dahin kannst du schon unserer WhatsApp-Community beitreten. Dort erfährst du von Events und Neuigkeiten.'),
       button('WhatsApp-Community beitreten', WHATSAPP_INVITE_URL),
-      signOff('Bis bald', SENDERS, 'People Team · IGNITE Startup Club'),
+      signOff('Bis bald', SIGNERS, 'HR-Team · IGNITE Startup Club'),
     ].join(''),
   });
 }

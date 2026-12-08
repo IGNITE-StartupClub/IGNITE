@@ -6,7 +6,7 @@
 import { escapeHtml } from './escapeHtml';
 import { INSTAGRAM_URL, LINKEDIN_URL } from './links';
 import { globalConfig } from '../../data/staticContent';
-import { BADGE_PATH, LIVE_ORIGIN } from '../../lib/emailSignature';
+import { BADGE_PATH, LIVE_ORIGIN, isPhotoId, photoPath } from '../../lib/emailSignature';
 
 const PURPLE = '#311763';
 const PANEL = '#f7f5fb';
@@ -63,33 +63,35 @@ export const stepCards = (itemsHtml: string[]): string => `
     </tr>
   </table>`;
 
-const AVATAR_COLOURS = [PURPLE, '#8C3974'];
+export interface Signer {
+  name: string;
+  /** Id of the member's uploaded photo, served publicly like in their mail signature. */
+  photoId: string;
+}
 
-const initials = (name: string): string =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .map((part) => part[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase();
-
-// Greeting, then an initials avatar per person who signs, their names and team, as the close of a personal mail.
-export const signOff = (greeting: string, names: string[], team: string): string => `
+// Greeting, then the photo of each person who signs, their names and team, as the close of a personal mail.
+// Photos are already cut round (PhotoCropper); border-radius only helps the clients that keep it. min-width and
+// height:auto keep them round where Outlook for iOS forces max-width, as in the signature.
+export const signOff = (greeting: string, signers: Signer[], team: string): string => {
+  const invalid = signers.find(({ photoId }) => !isPhotoId(photoId));
+  if (invalid) throw new Error(`Invalid photo id for ${invalid.name}`);
+  return `
   <p style="margin: 36px 0 16px 0; font: 400 15px/1.6 ${FONT}; color: #4a4754;">${escapeHtml(greeting)}</p>
   <table role="presentation" cellpadding="0" cellspacing="0" border="0">
     <tr>
-      ${names
+      ${signers
         .map(
-          (name, index) => `<td style="padding-right: 6px;"><div style="width: 40px; height: 40px; border-radius: 20px; background-color: ${AVATAR_COLOURS[index % AVATAR_COLOURS.length]}; font: 600 14px/40px ${FONT}; color: #ffffff; text-align: center;">${escapeHtml(initials(name))}</div></td>`,
+          ({ name, photoId }) =>
+            `<td width="52" style="width: 52px; min-width: 52px; padding-right: 6px;"><img src="${LIVE_ORIGIN}${photoPath(photoId)}" width="52" height="52" alt="${escapeHtml(name)}" style="display: block; width: 52px; min-width: 52px; max-width: none; height: auto; border-radius: 26px; border: 0;" /></td>`,
         )
         .join('')}
       <td style="padding-left: 8px;">
-        <div style="font: 600 15px/1.4 ${FONT}; color: #16141c;">${names.map(escapeHtml).join(' &amp; ')}</div>
+        <div style="font: 600 15px/1.4 ${FONT}; color: #16141c;">${signers.map(({ name }) => escapeHtml(name)).join(' &amp; ')}</div>
         <div style="font: 400 13px/1.4 ${FONT}; color: #6e6b78;">${escapeHtml(team)}</div>
       </td>
     </tr>
   </table>`;
+};
 
 const footerLink = (label: string, url: string): string =>
   `<a href="${escapeHtml(url)}" style="color: ${PURPLE}; text-decoration: none;">${escapeHtml(label)}</a>`;
