@@ -1,4 +1,4 @@
-// Layout of the members area mails (code and invitation), design "A2" from Claude Design: a white card with a thin
+// Layout of the members area mails (code and invitation) and the application confirmation, design "A2" from Claude Design: a white card with a thin
 // border and a soft shadow on white, a purple header bar with the badge, a short footer below the card.
 // Table based and inline styled like layout.ts. Outlook for Windows ignores border-radius and box-shadow and shows a
 // plain bordered card, which is fine. Callers pass already escaped HTML.
@@ -6,7 +6,7 @@
 import { escapeHtml } from './escapeHtml';
 import { INSTAGRAM_URL, LINKEDIN_URL } from './links';
 import { globalConfig } from '../../data/staticContent';
-import { BADGE_PATH, LIVE_ORIGIN } from '../../lib/emailSignature';
+import { BADGE_PATH, LIVE_ORIGIN, isPhotoId, photoPath } from '../../lib/emailSignature';
 
 const PURPLE = '#311763';
 const FONT = "Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif";
@@ -41,6 +41,36 @@ export const finePrint = (html: string): string =>
 export const closingNote = (html: string): string =>
   `<p style="margin: 36px 0 0 0; padding-top: 20px; border-top: 1px solid #ededf0; font: 400 13px/1.55 ${FONT}; color: #6e6b78;">${html}</p>`;
 
+export interface Signer {
+  name: string;
+  /** Id of the member's uploaded photo, served publicly like in their mail signature. */
+  photoId: string;
+}
+
+// Greeting, then the photo of each person who signs, their names and team, as the close of a personal mail.
+// Photos are already cut round (PhotoCropper); border-radius only helps the clients that keep it. min-width and
+// height:auto keep them round where Outlook for iOS forces max-width, as in the signature.
+export const signOff = (greeting: string, signers: Signer[], team: string): string => {
+  const invalid = signers.find(({ photoId }) => !isPhotoId(photoId));
+  if (invalid) throw new Error(`Invalid photo id for ${invalid.name}`);
+  return `
+  <p style="margin: 36px 0 16px 0; font: 400 15px/1.6 ${FONT}; color: #4a4754;">${escapeHtml(greeting)}</p>
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+    <tr>
+      ${signers
+        .map(
+          ({ name, photoId }) =>
+            `<td width="52" style="width: 52px; min-width: 52px; padding-right: 6px;"><img src="${LIVE_ORIGIN}${photoPath(photoId)}" width="52" height="52" alt="${escapeHtml(name)}" style="display: block; width: 52px; min-width: 52px; max-width: none; height: auto; border-radius: 26px; border: 0;" /></td>`,
+        )
+        .join('')}
+      <td style="padding-left: 8px;">
+        <div style="font: 600 15px/1.4 ${FONT}; color: #16141c;">${signers.map(({ name }) => escapeHtml(name)).join(' &amp; ')}</div>
+        <div style="font: 400 13px/1.4 ${FONT}; color: #6e6b78;">${escapeHtml(team)}</div>
+      </td>
+    </tr>
+  </table>`;
+};
+
 const footerLink = (label: string, url: string): string =>
   `<a href="${escapeHtml(url)}" style="color: ${PURPLE}; text-decoration: none;">${escapeHtml(label)}</a>`;
 
@@ -48,9 +78,11 @@ interface MemberEmailOptions {
   title: string;
   preheader: string;
   contentHtml: string;
+  /** Label next to the badge in the header. */
+  section?: string;
 }
 
-export function renderMemberEmail({ title, preheader, contentHtml }: MemberEmailOptions): string {
+export function renderMemberEmail({ title, preheader, contentHtml, section = 'Mitgliederbereich' }: MemberEmailOptions): string {
   const links = [
     footerLink('Website', LIVE_ORIGIN),
     footerLink('Instagram', INSTAGRAM_URL),
@@ -87,7 +119,7 @@ export function renderMemberEmail({ title, preheader, contentHtml }: MemberEmail
                         <tr>
                           <td><a href="${LIVE_ORIGIN}" style="text-decoration: none;"><img src="${LIVE_ORIGIN}${BADGE_PATH}" width="110" height="32" alt="IGNITE" style="display: block; width: 110px; height: 32px; border: 0;" /></a></td>
                           <td style="padding: 0 14px;"><div style="width: 0; height: 18px; border-left: 1px solid #5e4a8c;"></div></td>
-                          <td style="font: 400 14px/1 ${FONT}; color: #cfc6ee;">Mitgliederbereich</td>
+                          <td style="font: 400 14px/1 ${FONT}; color: #cfc6ee;">${escapeHtml(section)}</td>
                         </tr>
                       </table>
                     </td>
