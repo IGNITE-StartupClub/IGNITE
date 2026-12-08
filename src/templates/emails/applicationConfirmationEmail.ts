@@ -4,7 +4,7 @@
 
 import { escapeHtml } from './escapeHtml';
 import { WHATSAPP_INVITE_URL } from './links';
-import { button, renderMemberEmail, signOff, steps, text } from './memberLayout';
+import { button, renderMemberEmail, signOff, stepCards, text } from './memberLayout';
 
 // The People team runs the introductory conversations, so applicants see who will contact them.
 const SENDERS = ['Freya Groß', 'Emma Siemer'];
@@ -18,10 +18,11 @@ export function getApplicationConfirmationEmailHTML(name: string): string {
     title: 'Danke für deine Bewerbung',
     preheader: 'Deine Bewerbung ist angekommen. So geht es weiter.',
     section: 'Bewerbung',
+    lead: 'Schön, dass du bei IGNITE mitmachen willst.',
     contentHtml: [
       text(`Hallo${name ? ` ${escapeHtml(name)}` : ''},`),
-      text('schön, dass du bei IGNITE mitmachen willst. Deine Bewerbung ist bei uns angekommen. So geht es weiter:'),
-      steps([
+      text('deine Bewerbung ist bei uns angekommen. So geht es weiter:'),
+      stepCards([
         'Wir sehen uns deine Bewerbung an und melden uns so schnell wie möglich bei dir.',
         'In einem kurzen Kennenlerngespräch finden wir gemeinsam das Team, das zu dir passt.',
         'Dort setzt du ein erstes Einstiegsprojekt um und bist damit offiziell Teil von IGNITE.',
