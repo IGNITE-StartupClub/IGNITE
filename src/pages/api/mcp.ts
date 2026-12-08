@@ -90,7 +90,7 @@ export const ALL: APIRoute = async ({ request, url }) => {
     const viewer: Viewer = { id: member.id, role: member.role, position: member.position, team: member.team }
     const tools = [
       ...taskTools(actor.id, toolStore(actor, member.team ?? '')),
-      ...(member.network ? networkTools(viewer, networkToolStore(viewer)) : []),
+      ...networkTools(viewer, networkToolStore(viewer)),
     ]
     const answer = await handleMessage(message, tools)
     return answer ? json(200, answer) : new Response(null, { status: 202 })

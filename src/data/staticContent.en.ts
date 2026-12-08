@@ -674,7 +674,7 @@ export const memberArea = {
     },
     assistant: {
       title: 'Connect Claude or ChatGPT',
-      lead: 'Ask about your tasks in the chat or have new ones added, also for others. Enter contacts, conversations and your profile in the network. The assistant cannot delete anything.',
+      lead: 'Ask about your tasks in the chat or have new ones added, also for others. Keep your profile in the network, and as a teamlead or on the board also contacts and conversations. The assistant cannot delete anything.',
       appsLabel: 'Assistant',
       copyAddress: 'Copy the address',
       claude: {
@@ -1457,13 +1457,12 @@ export const memberArea = {
       failed: 'That did not work. Please try again.',
       assistant: {
         title: 'AI assistant',
-        text: 'Add this address to Claude or ChatGPT as a custom connector and sign in with your member account. You can then ask about your tasks there, add new ones, including repeating ones or ones for other members, and change them. In the network you keep your profile and, if you work in the CRM, contacts, conversations, organisations and events. The app cannot delete anything.',
+        text: 'Add this address to Claude or ChatGPT as a custom connector and sign in with your member account. You can then ask about your tasks there, add new ones, including repeating ones or ones for other members, and change them. In the network you keep your profile, and as a teamlead or on the board also contacts, conversations, organisations and events. The app cannot delete anything.',
         address: 'Connector address',
         connected: 'Connected apps',
         none: 'No app connected yet.',
         since: 'Connected on {date}',
         used: 'Last used on {date}',
-        noNetwork: 'No network yet. Disconnect the app and connect it again so it can use it.',
         disconnect: 'Disconnect',
       },
       calendar: {
@@ -1488,7 +1487,7 @@ export const memberArea = {
         'read your tasks, the projects, the events and the names of members',
         'add and change tasks, also for other members when you ask for it',
         'read the network as you see it, with contact details and notes as far as you may see them',
-        'change your profile and, if you work in the CRM, enter contacts, conversations, organisations and events',
+        'change your profile and, as a teamlead or on the board, enter contacts, conversations, organisations and events',
       ],
       cannot: 'The app may not',
       cannotItems: [

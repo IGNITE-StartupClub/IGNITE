@@ -33,8 +33,6 @@ interface AuthCode {
   redirectUri: string
   codeChallenge: string
   resource: string
-  /** The consent page listed the Netzwerk; see Connection.network. */
-  network: boolean
   expiresAt: Date
 }
 
@@ -44,11 +42,6 @@ interface Connection {
   clientId: string
   app: ConnectionApp
   resource: string
-  /**
-   * The member agreed to the Netzwerk tools. Connections made before 2026-12-08 lack it: their consent page promised
-   * that the app sees no CRM, alumni or addresses, so they keep the task tools until the member connects again.
-   */
-  network?: boolean
   accessHash: string
   accessExpiresAt: Date
   refreshHash: string
@@ -166,7 +159,6 @@ export async function createAuthCode(email: string, request: AuthRequest): Promi
     redirectUri: request.redirectUri,
     codeChallenge: request.codeChallenge,
     resource: request.resource,
-    network: true,
     expiresAt: new Date(Date.now() + AUTH_CODE_TTL_SECONDS * 1000),
   })
   return code
@@ -202,7 +194,6 @@ export async function redeemAuthCode(input: {
     clientId: entry.clientId,
     app: entry.app,
     resource: entry.resource,
-    network: entry.network === true,
     ...stored,
     previousRefreshHash: null,
     rotatedAt: null,
@@ -245,7 +236,7 @@ export async function refreshConnection(refreshToken: string, clientId: string):
   return connection && (await allowedMember(connection.email)) ? answer : null
 }
 
-/** The member behind an access token for `resource`, with the role as it is now and whether the Netzwerk was granted. */
+/** The member behind an access token for `resource`, with the role as it is now. */
 export async function connectedMember(accessToken: string, resource: string) {
   const { connections } = await collections()
   const now = new Date()
@@ -253,18 +244,16 @@ export async function connectedMember(accessToken: string, resource: string) {
     { accessHash: hashToken(accessToken), resource, accessExpiresAt: { $gt: now } },
     { $set: { lastUsedAt: now } },
   )
-  const member = connection && (await allowedMember(connection.email))
-  return member && { ...member, network: connection.network === true }
+  return connection && allowedMember(connection.email)
 }
 
 /** What the connections page shows of a member's apps: never a token. */
 export async function connectionList(email: string) {
   const { connections } = await collections()
   const list = await connections.find({ email }, { sort: { createdAt: -1 } }).toArray()
-  return list.map(({ _id, app, network, createdAt, lastUsedAt }) => ({
+  return list.map(({ _id, app, createdAt, lastUsedAt }) => ({
     id: _id,
     app,
-    network: network === true,
     createdAt: createdAt.toISOString(),
     lastUsedAt: lastUsedAt.toISOString(),
   }))

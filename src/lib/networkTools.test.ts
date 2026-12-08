@@ -11,7 +11,8 @@ const contactId = '11111111-1111-4111-8111-111111111111'
 const orgId = '22222222-2222-4222-8222-222222222222'
 const eventId = '33333333-3333-4333-8333-333333333333'
 
-const crmViewer: Viewer = { id: me, role: 'member', position: 'member', team: 'ignite-relations' }
+const leadViewer: Viewer = { id: me, role: 'member', position: 'teamlead', team: 'ignite-relations' }
+const relationsViewer: Viewer = { id: me, role: 'member', position: 'member', team: 'ignite-relations' }
 const plainViewer: Viewer = { id: me, role: 'member', position: 'member', team: 'ignite-marketing' }
 
 const person = (overrides: Partial<ToolPerson>): ToolPerson => ({
@@ -71,7 +72,7 @@ const people = () => [
   }),
 ]
 
-function setup(viewer = crmViewer, overrides: Partial<NetworkToolStore> = {}) {
+function setup(viewer = leadViewer, overrides: Partial<NetworkToolStore> = {}) {
   const calls: {
     created?: [string, Partial<PersonFields>]
     saved?: [string, Record<string, unknown>]
@@ -150,18 +151,14 @@ function setup(viewer = crmViewer, overrides: Partial<NetworkToolStore> = {}) {
 const rejects = (promise: Promise<unknown>, pattern: RegExp) =>
   assert.rejects(promise, (err: unknown) => err instanceof ToolError && pattern.test(err.message))
 
-test('members outside the CRM teams get reading and their own profile, no tool that adds people', () => {
+test('only admins, the board and teamleads get the tools that write for others', () => {
   const names = (viewer: Viewer) => setup(viewer).tools.map((tool) => tool.name)
-  assert.deepEqual(names(plainViewer), [
-    'find_people',
-    'get_person',
-    'find_organizations',
-    'network_events',
-    'list_tags',
-    'update_person',
-  ])
-  assert.ok(names(crmViewer).includes('create_contact'))
+  const ownOnly = ['find_people', 'get_person', 'find_organizations', 'network_events', 'list_tags', 'update_person']
+  assert.deepEqual(names(plainViewer), ownOnly)
+  assert.deepEqual(names(relationsViewer), ownOnly, 'a CRM team member without a lead position')
+  assert.ok(names(leadViewer).includes('create_contact'))
   assert.ok(names({ ...plainViewer, position: 'board', team: '' }).includes('log_contact'))
+  assert.ok(names({ ...plainViewer, role: 'admin' }).includes('add_to_event'))
   for (const tool of setup().tools) assert.ok(!/delete|remove/.test(tool.name), tool.name)
 })
 
@@ -227,8 +224,10 @@ test('update_person changes the own profile and resolves tag names', async () =>
 
 test('update_person explains what it cannot do instead of dropping it', async () => {
   const { run, calls } = setup(plainViewer)
-  await rejects(run('update_person', { person_id: contactId, next_step: 'Anrufen' }), /source, owners und next_step/)
-  await rejects(run('update_person', { person_id: `m-${other}`, headline: 'Chefin' }), /nicht ändern/)
+  const crmMember = setup(relationsViewer)
+  await rejects(crmMember.run('update_person', { person_id: contactId, next_step: 'Anrufen' }), /nur Teamleads/)
+  await rejects(run('update_person', { person_id: `m-${other}`, headline: 'Chefin' }), /nur Teamleads/)
+  await rejects(setup().run('update_person', { person_id: `m-${other}`, headline: 'Chefin' }), /pflegen es selbst/)
   await rejects(run('update_person', { about: 'Hallo' }), /about gibt es bei Mitgliedern nicht/)
   await rejects(run('update_person', { member_since: '03/2025' }), /member_since ist ungültig\. Dabei seit, YYYY-MM/)
   await rejects(run('update_person', { add_tags: [{ label: 'Nachhaltigkeit' }] }), /mehreren Kategorien/)
@@ -239,7 +238,7 @@ test('update_person explains what it cannot do instead of dropping it', async ()
 })
 
 test('update_person on a contact checks references and reports an unchanged save', async () => {
-  const { run } = setup(crmViewer, { savePerson: async (id) => ({ code: 'unchanged', id }) })
+  const { run } = setup(leadViewer, { savePerson: async (id) => ({ code: 'unchanged', id }) })
   await rejects(run('update_person', { person_id: contactId, owners: [contactId] }), /owners nimmt nur aktive/)
   await rejects(run('update_person', { person_id: contactId, organization_id: 'nope' }), /Organisation nicht gefunden/)
   await rejects(run('update_person', { person_id: contactId, introduced_by: contactId }), /introduced_by/)
@@ -297,7 +296,7 @@ test('create_contact stops at a similar name until the member confirms', async (
 })
 
 test('create_contact reports a duplicate address', async () => {
-  const { run } = setup(crmViewer, { createPerson: async () => 'duplicate' })
+  const { run } = setup(leadViewer, { createPerson: async () => 'duplicate' })
   await rejects(run('create_contact', { first_name: 'Anna', source: 'Messe', email: 'max@example.com' }), /E-Mail-Adresse/)
 })
 
@@ -312,7 +311,7 @@ test('log_contact defaults to today in Berlin and complete_next_step passes the 
   await run('complete_next_step', { person_id: contactId })
   assert.deepEqual(calls.completed, [contactId, '2026-12-08'])
   await rejects(run('log_contact', { person_id: contactId, type: 'call', text: 'x' }), /type, text/)
-  const refused = setup(crmViewer, { addEntry: async () => false })
+  const refused = setup(leadViewer, { addEntry: async () => false })
   await rejects(refused.run('log_contact', { person_id: `m-${other}`, type: 'note', text: 'x' }), /Kontakten und Alumni/)
 })
 
@@ -359,6 +358,6 @@ test('network events are listed newest first, created, changed and linked to peo
 
   await run('add_to_event', { event_id: eventId, person_id: `m-${other}`, role: 'orga' })
   assert.deepEqual(calls.link, { eventId, personId: `m-${other}`, role: 'orga' })
-  const unknown = setup(crmViewer, { linkEvent: async () => 'unknown' })
+  const unknown = setup(leadViewer, { linkEvent: async () => 'unknown' })
   await rejects(unknown.run('add_to_event', { event_id: eventId, person_id: 'x', role: 'guest' }), /nicht gefunden/)
 })

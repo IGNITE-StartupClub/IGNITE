@@ -2,11 +2,11 @@
  * The tools an AI assistant gets on the Netzwerk (served by pages/api/mcp.ts next to taskTools.ts). Reading shows what
  * the member sees in the Netzwerk tab, cut by the same rules (networkState, network.ts viewFor), so the CRM teams also
  * get mail, phone, notes and the logged history of contacts (decided 2026-12-08). Writing covers what the tab offers to
- * enter: the member's own profile, and for the CRM teams contacts, alumni without a login, logged contacts, next steps,
- * organisations and events. Nothing deletes, and nothing records a person's consent: sharing mail and phone, the public
- * website and turning a contact into an alumnus stay in the tab. Only the agreement of a new alumnus can come through
- * here, and only when the member confirms it. The store checks every right again. Without database access: the route
- * passes the store in, so node --test can load this module.
+ * enter, but narrower: every member changes their own profile, and only admins, the board and teamleads also contacts,
+ * alumni, logged contacts, next steps, organisations and events (writesForOthers). Nothing deletes, and nothing records
+ * a person's consent: sharing mail and phone, the public website and turning a contact into an alumnus stay in the tab.
+ * Only the agreement of a new alumnus can come through here, and only when the member confirms it. The store checks
+ * every right again. Without database access: the route passes the store in, so node --test can load this module.
  */
 import { berlinDay } from './contacts.ts'
 import { ToolError, type McpTool } from './mcp.ts'
@@ -15,7 +15,6 @@ import {
   EVENT_ROLES,
   FIELDS_OF,
   fullName,
-  isCrm,
   OPEN_FOR,
   ORG_RELATIONS,
   ORG_STATUSES,
@@ -363,6 +362,14 @@ function checkSaved(result: Saved | { id: string } | string, notFound: string): 
 
 const validEventField = (single: Record<string, unknown>) => parseEvent(single, false) !== null
 
+/**
+ * Who changes more than their own profile through an assistant: admins, the board and teamleads (decided 2026-12-08).
+ * The tab gives this to all of the CRM teams; through an assistant the other members of Relations and Finance & Legal
+ * keep to their own profile and read what the tab shows them.
+ */
+export const writesForOthers = (viewer: Viewer): boolean =>
+  viewer.role === 'admin' || viewer.position === 'board' || viewer.position === 'teamlead'
+
 const similarText = (found: { id: string; name: string }[]) =>
   found.map((item) => `${item.name} (${item.id})`).join(', ')
 
@@ -602,7 +609,7 @@ export function networkTools(viewer: Viewer, store: NetworkToolStore, now: () =>
       name: 'update_person',
       title: 'Profil ändern',
       description:
-        'Ändert Angaben einer Person, ohne person_id das eigene Profil. Mitglieder ändern ihr eigenes Profil, die CRM-Teams auch Kontakte und Alumni. Nur übergebene Felder ändern sich; Listen ersetzen die bisherigen, lies sie vorher mit get_person. Freigaben von Mail und Telefon und der Auftritt auf der Website bleiben im Netzwerk-Tab.',
+        'Ändert Angaben einer Person, ohne person_id das eigene Profil. Mitglieder ändern nur ihr eigenes Profil; Teamleads, Vorstand und Admins auch Kontakte und Alumni. Nur übergebene Felder ändern sich; Listen ersetzen die bisherigen, lies sie vorher mit get_person. Freigaben von Mail und Telefon und der Auftritt auf der Website bleiben im Netzwerk-Tab.',
       inputSchema: schema({
         person_id: field('Kennung aus find_people; leer für das eigene Profil'),
         ...PERSON_PROPERTIES,
@@ -615,13 +622,13 @@ export function networkTools(viewer: Viewer, store: NetworkToolStore, now: () =>
         const state = await store.state()
         const person = state.people.find((item) => item.id === id)
         if (!person) throw new ToolError(PERSON_NOT_FOUND)
-        if (!person.mayEdit) {
-          throw new ToolError('Dieses Profil darfst du nicht ändern. Kontakte und Alumni pflegen die CRM-Teams.')
+        if (person.id !== ownId && !writesForOthers(viewer)) {
+          throw new ToolError(
+            'Über den Assistenten ändern nur Teamleads und Vorstand andere Profile. Das Mitglied kann es im Netzwerk-Tab ändern, wenn es dort darf.',
+          )
         }
+        if (!person.mayEdit) throw new ToolError('Dieses Profil darfst du nicht ändern. Aktive Mitglieder pflegen es selbst.')
         const fields = personFields(args, person.kind)
-        if (!isCrm(viewer) && ['source', 'owners', 'nextStep'].some((key) => key in fields)) {
-          throw new ToolError('source, owners und next_step pflegen nur die CRM-Teams.')
-        }
         checkReferences(fields, state, person.id)
         const tags = await changedTags(args, person.tags ?? [], state, store)
         if (tags) fields.tags = tags
@@ -636,7 +643,7 @@ export function networkTools(viewer: Viewer, store: NetworkToolStore, now: () =>
     },
   ]
 
-  if (!isCrm(viewer)) return read
+  if (!writesForOthers(viewer)) return read
 
   const crm: McpTool[] = [
     {

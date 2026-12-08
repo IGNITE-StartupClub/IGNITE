@@ -674,7 +674,7 @@ export const memberArea = {
     },
     assistant: {
       title: 'Claude oder ChatGPT verbinden',
-      lead: 'Frag im Chat nach deinen Aufgaben oder lass neue anlegen, auch für andere. Trag Kontakte, Gespräche und dein Profil im Netzwerk ein. Löschen kann der Assistent nichts.',
+      lead: 'Frag im Chat nach deinen Aufgaben oder lass neue anlegen, auch für andere. Pflege dein Profil im Netzwerk, als Teamlead oder im Vorstand auch Kontakte und Gespräche. Löschen kann der Assistent nichts.',
       appsLabel: 'Assistent',
       copyAddress: 'Adresse kopieren',
       claude: {
@@ -1460,13 +1460,12 @@ export const memberArea = {
       failed: 'Das hat nicht geklappt. Versuch es noch einmal.',
       assistant: {
         title: 'KI-Assistent',
-        text: 'Füge diese Adresse in Claude oder ChatGPT als eigenen Connector hinzu und melde dich mit deinem Mitgliedskonto an. Danach fragst du dort nach deinen Aufgaben, legst neue an, auch wiederkehrende oder für andere Mitglieder, und änderst sie. Im Netzwerk pflegst du dein Profil und, wenn du im CRM arbeitest, Kontakte, Gespräche, Organisationen und Events. Löschen kann die App nichts.',
+        text: 'Füge diese Adresse in Claude oder ChatGPT als eigenen Connector hinzu und melde dich mit deinem Mitgliedskonto an. Danach fragst du dort nach deinen Aufgaben, legst neue an, auch wiederkehrende oder für andere Mitglieder, und änderst sie. Im Netzwerk pflegst du dein Profil, als Teamlead oder im Vorstand auch Kontakte, Gespräche, Organisationen und Events. Löschen kann die App nichts.',
         address: 'Adresse des Connectors',
         connected: 'Verbundene Apps',
         none: 'Noch keine App verbunden.',
         since: 'Verbunden am {date}',
         used: 'Zuletzt benutzt am {date}',
-        noNetwork: 'Noch ohne Netzwerk. Trenne die App und verbinde sie neu, damit sie es nutzen kann.',
         disconnect: 'Trennen',
       },
       calendar: {
@@ -1491,7 +1490,7 @@ export const memberArea = {
         'deine Aufgaben, die Projekte, die Events und die Namen der Mitglieder lesen',
         'Aufgaben anlegen und ändern, auf deinen Wunsch auch für andere Mitglieder',
         'das Netzwerk so lesen, wie du es siehst, mit Kontaktdaten und Notizen, soweit du sie sehen darfst',
-        'dein Profil ändern und, wenn du im CRM arbeitest, Kontakte, Gespräche, Organisationen und Events eintragen',
+        'dein Profil ändern und, als Teamlead oder im Vorstand, Kontakte, Gespräche, Organisationen und Events eintragen',
       ],
       cannot: 'Die App darf nicht',
       cannotItems: [
