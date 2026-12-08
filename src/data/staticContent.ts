@@ -674,7 +674,7 @@ export const memberArea = {
     },
     assistant: {
       title: 'Claude oder ChatGPT verbinden',
-      lead: 'Frag im Chat nach deinen Aufgaben oder lass neue anlegen, auch für andere. Löschen kann der Assistent nichts.',
+      lead: 'Frag im Chat nach deinen Aufgaben oder lass neue anlegen, auch für andere. Trag Kontakte, Gespräche und dein Profil im Netzwerk ein. Löschen kann der Assistent nichts.',
       appsLabel: 'Assistent',
       copyAddress: 'Adresse kopieren',
       claude: {
@@ -692,7 +692,7 @@ export const memberArea = {
       none: 'Noch keine App verbunden. Der Schritt hakt sich ab, sobald die Verbindung steht.',
       // {apps} is replaced with the names of the connected apps.
       connected: 'Verbunden: {apps}. Du kannst loslegen.',
-      privacy: 'Was der Assistent abruft, geht an seinen Anbieter, auch Aufgaben und Namen anderer Mitglieder aus den Projekten. Private Aufgaben, Adressen, CRM und Alumni bleiben draußen.',
+      privacy: 'Was der Assistent abruft, geht an seinen Anbieter, auch Aufgaben anderer Mitglieder und das Netzwerk, so wie du es siehst. Private Aufgaben bleiben draußen.',
     },
     feedback: {
       title: 'Fehlt dir etwas?',
@@ -1451,7 +1451,7 @@ export const memberArea = {
   connections: {
     pageTitle: 'Verbindungen',
     title: 'Deine <em>Verbindungen</em>',
-    lead: 'Deine Aufgaben in Claude oder ChatGPT, deine Termine im Kalender.',
+    lead: 'Deine Aufgaben und das Netzwerk in Claude oder ChatGPT, deine Termine im Kalender.',
     back: 'Zurück zum Mitgliederbereich',
     apps: { claude: 'Claude', chatgpt: 'ChatGPT', local: 'App auf diesem Gerät' },
     panel: {
@@ -1460,12 +1460,13 @@ export const memberArea = {
       failed: 'Das hat nicht geklappt. Versuch es noch einmal.',
       assistant: {
         title: 'KI-Assistent',
-        text: 'Füge diese Adresse in Claude oder ChatGPT als eigenen Connector hinzu und melde dich mit deinem Mitgliedskonto an. Danach fragst du dort nach deinen Aufgaben, legst neue an, auch wiederkehrende oder für andere Mitglieder, und änderst sie. Löschen kann die App nichts.',
+        text: 'Füge diese Adresse in Claude oder ChatGPT als eigenen Connector hinzu und melde dich mit deinem Mitgliedskonto an. Danach fragst du dort nach deinen Aufgaben, legst neue an, auch wiederkehrende oder für andere Mitglieder, und änderst sie. Im Netzwerk pflegst du dein Profil und, wenn du im CRM arbeitest, Kontakte, Gespräche, Organisationen und Events. Löschen kann die App nichts.',
         address: 'Adresse des Connectors',
         connected: 'Verbundene Apps',
         none: 'Noch keine App verbunden.',
         since: 'Verbunden am {date}',
         used: 'Zuletzt benutzt am {date}',
+        noNetwork: 'Noch ohne Netzwerk. Trenne die App und verbinde sie neu, damit sie es nutzen kann.',
         disconnect: 'Trennen',
       },
       calendar: {
@@ -1489,10 +1490,16 @@ export const memberArea = {
       canItems: [
         'deine Aufgaben, die Projekte, die Events und die Namen der Mitglieder lesen',
         'Aufgaben anlegen und ändern, auf deinen Wunsch auch für andere Mitglieder',
+        'das Netzwerk so lesen, wie du es siehst, mit Kontaktdaten und Notizen, soweit du sie sehen darfst',
+        'dein Profil ändern und, wenn du im CRM arbeitest, Kontakte, Gespräche, Organisationen und Events eintragen',
       ],
       cannot: 'Die App darf nicht',
-      cannotItems: ['Projekte oder Aufgaben löschen', 'deine privaten Aufgaben sehen', 'CRM, Alumni oder Adressen sehen'],
-      note: 'Was die App abruft, geht an ihren Anbieter. Dazu gehören auch Aufgaben und Namen anderer Mitglieder aus den Projekten. Unter „Verbindungen“ im Profilmenü trennst du die App jederzeit.',
+      cannotItems: [
+        'Projekte, Aufgaben oder Einträge im Netzwerk löschen',
+        'deine privaten Aufgaben sehen',
+        'Freigaben oder den Auftritt auf der Website ändern',
+      ],
+      note: 'Was die App abruft, geht an ihren Anbieter. Dazu gehören auch Aufgaben anderer Mitglieder und Angaben aus dem Netzwerk über Mitglieder, Alumni und Kontakte. Unter „Verbindungen“ im Profilmenü trennst du die App jederzeit.',
       approve: 'Verbinden',
       deny: 'Abbrechen',
       failed: 'Das hat nicht geklappt. Versuch es noch einmal.',
@@ -1956,7 +1963,7 @@ export const memberArea = {
         },
         connections: {
           label: 'KI-Assistenten und Kalender-Abo',
-          text: 'Alle Mitglieder können Claude oder ChatGPT mit dem Aufgabenmodul verbinden und ihre Aufgaben und Events als Kalender abonnieren. Ausgeschaltet geht das nur für die Pilot-Adressen, und bestehende Verbindungen anderer Mitglieder hören auf zu funktionieren.',
+          text: 'Alle Mitglieder können Claude oder ChatGPT mit dem Aufgabenmodul und dem Netzwerk verbinden und ihre Aufgaben und Events als Kalender abonnieren. Ausgeschaltet geht das nur für die Pilot-Adressen, und bestehende Verbindungen anderer Mitglieder hören auf zu funktionieren.',
           savedOn: 'Alle Mitglieder können jetzt Verbindungen einrichten.',
           savedOff: 'Verbindungen gibt es jetzt nur noch für die Pilot-Adressen.',
         },

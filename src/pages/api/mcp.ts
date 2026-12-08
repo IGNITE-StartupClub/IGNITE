@@ -5,6 +5,19 @@ import { bearerChallenge, mcpResource } from '../../lib/connections'
 import { connectedMember } from '../../lib/connectionsStore'
 import { handleMessage, isAllowedOrigin, isSupportedVersion } from '../../lib/mcp'
 import { isJsonRequest } from '../../lib/memberAuth'
+import type { Viewer } from '../../lib/network'
+import {
+  addEntry,
+  completeNextStep,
+  createPerson,
+  createTag,
+  linkEvent,
+  networkState,
+  saveEvent,
+  saveOrg,
+  savePerson,
+} from '../../lib/networkStore'
+import { networkTools, type NetworkToolStore } from '../../lib/networkTools'
 import { loadTaskEvents } from '../../lib/taskEvents'
 import { addTask, createProject, sessionActor, sharedWorkspace, updateTask, type TaskActor } from '../../lib/tasksStore'
 import { taskTools, type TaskToolStore } from '../../lib/taskTools'
@@ -37,6 +50,19 @@ const toolStore = (actor: TaskActor, team: string): TaskToolStore => ({
   },
 })
 
+// Every right is checked again in the store, with the same viewer as the Netzwerk tab.
+const networkToolStore = (viewer: Viewer): NetworkToolStore => ({
+  state: () => networkState(viewer),
+  createPerson: (kind, fields) => createPerson(kind, fields, viewer),
+  savePerson: (id, patch) => savePerson(id, patch, viewer),
+  addEntry: (id, entry) => addEntry(id, entry, viewer),
+  completeNextStep: (id, day) => completeNextStep(id, day, viewer),
+  saveOrg: (id, fields) => saveOrg(id, fields, viewer),
+  saveEvent: (id, fields) => saveEvent(id, fields, viewer),
+  linkEvent: (link) => linkEvent(link, viewer),
+  createTag: (category, label) => createTag(category, label, viewer),
+})
+
 /**
  * The MCP endpoint for AI assistants: Streamable HTTP without sessions, every POST is answered on its own with JSON.
  * The access token is checked first, so a client without one gets the 401 that starts the sign-in, whatever it sent.
@@ -61,7 +87,12 @@ export const ALL: APIRoute = async ({ request, url }) => {
     } catch {
       return rpcError(400, -32700, 'Parse error')
     }
-    const answer = await handleMessage(message, taskTools(actor.id, toolStore(actor, member.team ?? '')))
+    const viewer: Viewer = { id: member.id, role: member.role, position: member.position, team: member.team }
+    const tools = [
+      ...taskTools(actor.id, toolStore(actor, member.team ?? '')),
+      ...(member.network ? networkTools(viewer, networkToolStore(viewer)) : []),
+    ]
+    const answer = await handleMessage(message, tools)
     return answer ? json(200, answer) : new Response(null, { status: 202 })
   } catch (err) {
     await logError('MCP request failed', err)

@@ -76,6 +76,7 @@ export default function ConnectionsPanel({ copy, appNames, locale, mcpUrl, initi
                   <p className="m-0 text-xs text-fg-muted">
                     {fill(assistant.used, { date: date(connection.lastUsedAt) })}
                   </p>
+                  {!connection.network && <p className="m-0 text-xs text-fg-muted">{assistant.noNetwork}</p>}
                 </div>
                 <button
                   type="button"
