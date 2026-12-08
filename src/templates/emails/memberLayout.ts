@@ -9,7 +9,6 @@ import { globalConfig } from '../../data/staticContent';
 import { BADGE_PATH, LIVE_ORIGIN, isPhotoId, photoPath } from '../../lib/emailSignature';
 
 const PURPLE = '#311763';
-const PANEL = '#f7f5fb';
 const FONT = "Inter, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif";
 
 export const text = (html: string): string =>
@@ -41,27 +40,6 @@ export const finePrint = (html: string): string =>
 
 export const closingNote = (html: string): string =>
   `<p style="margin: 36px 0 0 0; padding-top: 20px; border-top: 1px solid #ededf0; font: 400 13px/1.55 ${FONT}; color: #6e6b78;">${html}</p>`;
-
-// Steps as numbered circles on a soft panel. A table, because mail clients style <ol> numbers inconsistently.
-export const stepCards = (itemsHtml: string[]): string => `
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 24px;">
-    <tr>
-      <td bgcolor="${PANEL}" style="background-color: ${PANEL}; border-radius: 8px; padding: 8px 20px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${itemsHtml
-          .map(
-            (item, index) => `
-          <tr>
-            <td width="28" valign="top" style="padding: 14px 0; ${index ? 'border-top: 1px solid #ebe6f4;' : ''}">
-              <div style="width: 28px; height: 28px; border-radius: 14px; background-color: ${PURPLE}; font: 600 13px/28px ${FONT}; color: #ffffff; text-align: center;">${index + 1}</div>
-            </td>
-            <td valign="top" style="padding: 18px 0 14px 14px; font: 400 15px/1.5 ${FONT}; color: #16141c; ${index ? 'border-top: 1px solid #ebe6f4;' : ''}">${item}</td>
-          </tr>`,
-          )
-          .join('')}
-        </table>
-      </td>
-    </tr>
-  </table>`;
 
 export interface Signer {
   name: string;
@@ -102,29 +80,16 @@ interface MemberEmailOptions {
   contentHtml: string;
   /** Label next to the badge in the header. */
   section?: string;
-  /** With a lead, title and lead move into a tall header that fades from the purple into the brand pink. */
-  lead?: string;
 }
 
-export function renderMemberEmail({ title, preheader, contentHtml, section = 'Mitgliederbereich', lead }: MemberEmailOptions): string {
+export function renderMemberEmail({ title, preheader, contentHtml, section = 'Mitgliederbereich' }: MemberEmailOptions): string {
   const links = [
     footerLink('Website', LIVE_ORIGIN),
     footerLink('Instagram', INSTAGRAM_URL),
     footerLink('LinkedIn', LINKEDIN_URL),
   ].join('&nbsp;&nbsp;&nbsp;');
 
-  // The gradient starts below the badge row, because the badge has the header's purple as its background. Clients
-  // without gradients (Outlook for Windows) show the plain purple from bgcolor.
-  const headerStyle = lead
-    ? `background-color: ${PURPLE}; background-image: linear-gradient(180deg, ${PURPLE} 0%, ${PURPLE} 28%, #4c1f73 62%, #8c3974 100%); border-radius: 9px 9px 0 0; padding: 22px 40px 40px 40px;`
-    : `background-color: ${PURPLE}; border-radius: 9px 9px 0 0; padding: 22px 40px;`;
-  const hero = lead
-    ? `<h1 style="margin: 36px 0 0 0; font: 700 30px/1.2 ${FONT}; letter-spacing: -0.02em; color: #ffffff;">${escapeHtml(title)}</h1>
-                      <p style="margin: 10px 0 0 0; font: 400 16px/1.5 ${FONT}; color: #e4dcf5;">${escapeHtml(lead)}</p>`
-    : '';
-  const heading = lead
-    ? ''
-    : `<h1 style="margin: 0; font: 600 24px/1.3 ${FONT}; letter-spacing: -0.01em; color: #16141c;">${escapeHtml(title)}</h1>`;
+  // The badge has the header's purple as its background, so only the white logo shows.
   return `<!DOCTYPE html>
 <html lang="de">
   <head>
@@ -149,7 +114,7 @@ export function renderMemberEmail({ title, preheader, contentHtml, section = 'Mi
               <td bgcolor="#ffffff" style="background-color: #ffffff; border: 1px solid #e6e4ec; border-radius: 10px; box-shadow: 0 1px 2px rgba(22, 20, 28, 0.06), 0 12px 32px rgba(49, 23, 99, 0.10);">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td class="member-pad" bgcolor="${PURPLE}" style="${headerStyle}">
+                    <td class="member-pad" bgcolor="${PURPLE}" style="background-color: ${PURPLE}; border-radius: 9px 9px 0 0; padding: 22px 40px;">
                       <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                         <tr>
                           <td><a href="${LIVE_ORIGIN}" style="text-decoration: none;"><img src="${LIVE_ORIGIN}${BADGE_PATH}" width="110" height="32" alt="IGNITE" style="display: block; width: 110px; height: 32px; border: 0;" /></a></td>
@@ -157,12 +122,11 @@ export function renderMemberEmail({ title, preheader, contentHtml, section = 'Mi
                           <td style="font: 400 14px/1 ${FONT}; color: #cfc6ee;">${escapeHtml(section)}</td>
                         </tr>
                       </table>
-                      ${hero}
                     </td>
                   </tr>
                   <tr>
-                    <td class="member-pad" style="padding: ${lead ? '32px' : '44px'} 40px 40px 40px;">
-                      ${heading}
+                    <td class="member-pad" style="padding: 44px 40px 40px 40px;">
+                      <h1 style="margin: 0; font: 600 24px/1.3 ${FONT}; letter-spacing: -0.01em; color: #16141c;">${escapeHtml(title)}</h1>
                       ${contentHtml}
                     </td>
                   </tr>
