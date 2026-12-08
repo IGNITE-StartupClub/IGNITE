@@ -1,9 +1,10 @@
 // Application Confirmation Email Template
-// Sent to user after they submit a team application
+// Sent to the applicant after they submit a team application. Uses the members area layout, because it is the club's
+// newer mail design and applicants are on their way in.
 
 import { escapeHtml } from './escapeHtml';
 import { WHATSAPP_INVITE_URL } from './links';
-import { button, paragraph, renderEmail, signOff } from './layout';
+import { button, renderMemberEmail, signOff, steps, text } from './memberLayout';
 
 // The People team runs the introductory conversations, so applicants see who will contact them.
 const SENDERS = ['Freya Groß', 'Emma Siemer'];
@@ -13,15 +14,20 @@ export function getApplicationConfirmationSubject(): string {
 }
 
 export function getApplicationConfirmationEmailHTML(name: string): string {
-  return renderEmail({
+  return renderMemberEmail({
     title: 'Danke für deine Bewerbung',
-    preheader: 'Wir haben deine Bewerbung erhalten und melden uns bald.',
-    audience: 'visitor',
+    preheader: 'Deine Bewerbung ist angekommen. So geht es weiter.',
+    section: 'Bewerbung',
     contentHtml: [
-      paragraph(`Hallo${name ? ` ${escapeHtml(name)}` : ''},`),
-      paragraph('wir haben deine Bewerbung erhalten und melden uns so schnell wie möglich bei dir.'),
-      paragraph('Bis dahin kannst du schon unserer WhatsApp-Community beitreten. Dort läuft auch unser Newsletter.'),
-      button('WhatsApp-Gruppe beitreten', WHATSAPP_INVITE_URL),
+      text(`Hallo${name ? ` ${escapeHtml(name)}` : ''},`),
+      text('schön, dass du bei IGNITE mitmachen willst. Deine Bewerbung ist bei uns angekommen. So geht es weiter:'),
+      steps([
+        'Wir sehen uns deine Bewerbung an und melden uns so schnell wie möglich bei dir.',
+        'In einem kurzen Kennenlerngespräch finden wir gemeinsam das Team, das zu dir passt.',
+        'Dort setzt du ein erstes Einstiegsprojekt um und bist damit offiziell Teil von IGNITE.',
+      ]),
+      text('Bis dahin kannst du schon unserer WhatsApp-Community beitreten. Dort erfährst du von Events und Neuigkeiten.'),
+      button('WhatsApp-Community beitreten', WHATSAPP_INVITE_URL),
       signOff('Bis bald', SENDERS, 'People Team · IGNITE Startup Club'),
     ].join(''),
   });

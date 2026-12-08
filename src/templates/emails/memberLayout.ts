@@ -1,4 +1,4 @@
-// Layout of the members area mails (code and invitation), design "A2" from Claude Design: a white card with a thin
+// Layout of the members area mails (code and invitation) and the application confirmation, design "A2" from Claude Design: a white card with a thin
 // border and a soft shadow on white, a purple header bar with the badge, a short footer below the card.
 // Table based and inline styled like layout.ts. Outlook for Windows ignores border-radius and box-shadow and shows a
 // plain bordered card, which is fine. Callers pass already escaped HTML.
@@ -41,6 +41,12 @@ export const finePrint = (html: string): string =>
 export const closingNote = (html: string): string =>
   `<p style="margin: 36px 0 0 0; padding-top: 20px; border-top: 1px solid #ededf0; font: 400 13px/1.55 ${FONT}; color: #6e6b78;">${html}</p>`;
 
+// Greeting, then the people who sign and their team, as the close of a personal mail.
+export const signOff = (greeting: string, names: string[], team: string): string => `
+  <p style="margin: 36px 0 0 0; font: 400 15px/1.6 ${FONT}; color: #4a4754;">${escapeHtml(greeting)}</p>
+  <p style="margin: 6px 0 0 0; font: 600 15px/1.5 ${FONT}; color: #16141c;">${names.map(escapeHtml).join(' &amp; ')}</p>
+  <p style="margin: 0; font: 400 13px/1.5 ${FONT}; color: #6e6b78;">${escapeHtml(team)}</p>`;
+
 const footerLink = (label: string, url: string): string =>
   `<a href="${escapeHtml(url)}" style="color: ${PURPLE}; text-decoration: none;">${escapeHtml(label)}</a>`;
 
@@ -48,9 +54,11 @@ interface MemberEmailOptions {
   title: string;
   preheader: string;
   contentHtml: string;
+  /** Label next to the badge in the header. */
+  section?: string;
 }
 
-export function renderMemberEmail({ title, preheader, contentHtml }: MemberEmailOptions): string {
+export function renderMemberEmail({ title, preheader, contentHtml, section = 'Mitgliederbereich' }: MemberEmailOptions): string {
   const links = [
     footerLink('Website', LIVE_ORIGIN),
     footerLink('Instagram', INSTAGRAM_URL),
@@ -87,7 +95,7 @@ export function renderMemberEmail({ title, preheader, contentHtml }: MemberEmail
                         <tr>
                           <td><a href="${LIVE_ORIGIN}" style="text-decoration: none;"><img src="${LIVE_ORIGIN}${BADGE_PATH}" width="110" height="32" alt="IGNITE" style="display: block; width: 110px; height: 32px; border: 0;" /></a></td>
                           <td style="padding: 0 14px;"><div style="width: 0; height: 18px; border-left: 1px solid #5e4a8c;"></div></td>
-                          <td style="font: 400 14px/1 ${FONT}; color: #cfc6ee;">Mitgliederbereich</td>
+                          <td style="font: 400 14px/1 ${FONT}; color: #cfc6ee;">${escapeHtml(section)}</td>
                         </tr>
                       </table>
                     </td>

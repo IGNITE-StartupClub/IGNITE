@@ -40,14 +40,6 @@ export const field = (label: string, value: string): string => fieldHtml(label, 
 export const note = (html: string): string =>
   `<p style="margin: 16px 0 0 0; padding-top: 16px; border-top: 1px solid #ececf0; font: 400 13px/1.5 ${FONT}; color: #777777;">${html}</p>`;
 
-// Greeting, the people who sign and their team, below a divider at the end of the card.
-export const signOff = (greeting: string, names: string[], team: string): string => `
-  <div style="margin-top: 28px; padding-top: 20px; border-top: 1px solid #ececf0;">
-    <p style="margin: 0 0 8px 0; font: 400 16px/1.6 ${FONT}; color: #333333;">${escapeHtml(greeting)}</p>
-    <p style="margin: 0; font: 600 16px/1.5 ${FONT}; color: #1a1a1a;">${names.map(escapeHtml).join(' &amp; ')}</p>
-    <p style="margin: 2px 0 0 0; font: 400 14px/1.5 ${FONT}; color: ${BRAND};">${escapeHtml(team)}</p>
-  </div>`;
-
 interface EmailOptions {
   title: string;
   preheader: string;
