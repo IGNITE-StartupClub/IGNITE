@@ -94,8 +94,14 @@ export function refusedRequestUrl(url: URL): string | null {
   return request && authResponseUrl(request, url.origin, { error: 'access_denied' })
 }
 
-/** What the MCP endpoint and the calendar feed need of the member: who acts on the tasks (sessionActor) and their team. */
-export type ConnectedMember = Pick<SessionMember, 'id' | 'email' | 'role' | 'firstName' | 'lastName' | 'team'>
+/**
+ * What the MCP endpoint and the calendar feed need of the member: who acts on the tasks (sessionActor), their team, and
+ * their position for the rights in the Netzwerk.
+ */
+export type ConnectedMember = Pick<
+  SessionMember,
+  'id' | 'email' | 'role' | 'position' | 'firstName' | 'lastName' | 'team'
+>
 
 /**
  * The member behind an access right, or null when they were removed or may not connect (any more, see mayConnect). It carries all
@@ -110,6 +116,7 @@ async function allowedMember(email: string): Promise<ConnectedMember | null> {
       id: member._id.toHexString(),
       email: member.email,
       role: member.role,
+      position: member.position ?? 'member',
       firstName: member.firstName,
       lastName: member.lastName,
       team: member.team,

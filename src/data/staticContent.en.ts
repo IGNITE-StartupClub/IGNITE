@@ -674,7 +674,7 @@ export const memberArea = {
     },
     assistant: {
       title: 'Connect Claude or ChatGPT',
-      lead: 'Ask about your tasks in the chat or have new ones added, also for others. The assistant cannot delete anything.',
+      lead: 'Ask about your tasks in the chat or have new ones added, also for others. Keep your profile in the network, and as a teamlead or on the board also contacts and conversations. The assistant cannot delete anything.',
       appsLabel: 'Assistant',
       copyAddress: 'Copy the address',
       claude: {
@@ -692,7 +692,7 @@ export const memberArea = {
       none: 'No app connected yet. The step ticks itself off once the connection is set up.',
       // {apps} is replaced with the names of the connected apps.
       connected: 'Connected: {apps}. You are ready to go.',
-      privacy: 'What the assistant fetches goes to its provider, including tasks and names of other members from the projects. Private tasks, addresses, CRM and alumni stay out.',
+      privacy: 'What the assistant fetches goes to its provider, including tasks of other members and the network as you see it. Private tasks stay out.',
     },
     feedback: {
       title: 'Missing something?',
@@ -1448,7 +1448,7 @@ export const memberArea = {
   connections: {
     pageTitle: 'Connections',
     title: 'Your <em>connections</em>',
-    lead: 'Your tasks in Claude or ChatGPT, your dates in your calendar.',
+    lead: 'Your tasks and the network in Claude or ChatGPT, your dates in your calendar.',
     back: 'Back to the members area',
     apps: { claude: 'Claude', chatgpt: 'ChatGPT', local: 'App on this device' },
     panel: {
@@ -1457,7 +1457,7 @@ export const memberArea = {
       failed: 'That did not work. Please try again.',
       assistant: {
         title: 'AI assistant',
-        text: 'Add this address to Claude or ChatGPT as a custom connector and sign in with your member account. You can then ask about your tasks there, add new ones, including repeating ones or ones for other members, and change them. The app cannot delete anything.',
+        text: 'Add this address to Claude or ChatGPT as a custom connector and sign in with your member account. You can then ask about your tasks there, add new ones, including repeating ones or ones for other members, and change them. In the network you keep your profile, and as a teamlead or on the board also contacts, conversations, organisations and events. The app cannot delete anything.',
         address: 'Connector address',
         connected: 'Connected apps',
         none: 'No app connected yet.',
@@ -1486,10 +1486,16 @@ export const memberArea = {
       canItems: [
         'read your tasks, the projects, the events and the names of members',
         'add and change tasks, also for other members when you ask for it',
+        'read the network as you see it, with contact details and notes as far as you may see them',
+        'change your profile and, as a teamlead or on the board, enter contacts, conversations, organisations and events',
       ],
       cannot: 'The app may not',
-      cannotItems: ['delete projects or tasks', 'see your private tasks', 'see the CRM, alumni or addresses'],
-      note: 'What the app fetches goes to its provider. That includes tasks and names of other members from the projects. You can disconnect the app at any time under “Connections” in the profile menu.',
+      cannotItems: [
+        'delete projects, tasks or entries in the network',
+        'see your private tasks',
+        'change sharing or how someone appears on the website',
+      ],
+      note: 'What the app fetches goes to its provider. That includes tasks of other members and network details about members, alumni and contacts. You can disconnect the app at any time under “Connections” in the profile menu.',
       approve: 'Connect',
       deny: 'Cancel',
       failed: 'That did not work. Please try again.',
@@ -1953,7 +1959,7 @@ export const memberArea = {
         },
         connections: {
           label: 'AI assistants and calendar subscription',
-          text: 'Every member can connect Claude or ChatGPT to the tasks module and subscribe to their tasks and events as a calendar. Switched off, only the pilot addresses can, and other members’ existing connections stop working.',
+          text: 'Every member can connect Claude or ChatGPT to the tasks module and the network and subscribe to their tasks and events as a calendar. Switched off, only the pilot addresses can, and other members’ existing connections stop working.',
           savedOn: 'Every member can now set up connections.',
           savedOff: 'Connections are now limited to the pilot addresses.',
         },
