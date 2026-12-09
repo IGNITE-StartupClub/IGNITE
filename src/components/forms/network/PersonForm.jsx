@@ -32,6 +32,7 @@ const EMPTY = {
   minor: '',
   semester: '',
   answers: {},
+  birthday: '',
   email: '',
   phone: '',
   linkedin: '',
@@ -59,7 +60,7 @@ const EMPTY = {
 }
 
 const PUBLIC = ['publicLevel', 'publicText', 'publicNote']
-const ALUMNI = ['igniteFrom', 'igniteTo', 'igniteRole', 'engagement', 'about', 'career', 'openFor', 'seeking', 'major']
+const ALUMNI = ['igniteFrom', 'igniteTo', 'igniteRole', 'engagement', 'about', 'career', 'seeking', 'major', 'birthday']
 
 /**
  * The fields a form shows: by the kind of person, and for people added by hand also by whether they are alumni. The
@@ -75,7 +76,9 @@ function fieldsFor(kind, account, care = false) {
       'major',
       'minor',
       'semester',
+      'birthday',
       'tags',
+      'openFor',
       'answers',
       'instagram',
       'linkedin',
@@ -90,6 +93,7 @@ function fieldsFor(kind, account, care = false) {
     'organizationId',
     'city',
     'tags',
+    'openFor',
     'email',
     'phone',
     'linkedin',
@@ -437,6 +441,25 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
               </ul>
             </div>
           )}
+          {shows('birthday') && (
+            <Field
+              id={`${id}-birthday`}
+              label={f.birthday}
+              hint={kind === 'member' ? (own ? f.birthdayHintOwn : f.birthdayHint) : f.birthdayHintAlumni}
+            >
+              <input
+                id={`${id}-birthday`}
+                type="date"
+                className="input max-w-[12rem]"
+                value={values.birthday}
+                onChange={set('birthday')}
+                min="1900-01-01"
+                max={ctx.today}
+                required={kind === 'member' && own}
+                aria-describedby={`${id}-birthday-hint`}
+              />
+            </Field>
+          )}
           {own && (
             <PhotoCropper
               copy={{ ...ctx.photoCopy, label: f.photo }}
@@ -548,6 +571,23 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
           </Group>
         )}
 
+        {/* Everyone can be asked for something; only filled by those who can really help (decided 2026-12-09). */}
+        {shows('openFor') && (
+          <Group title={f.sections.openFor} hint={own ? f.openForHint : f.openForHintOther}>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-label={f.sections.openFor}>
+              {OPEN_FOR.map((item) => (
+                <ToggleChip
+                  key={item}
+                  pressed={values.openFor.includes(item)}
+                  onClick={() => setValue('openFor', toggle(values.openFor, item))}
+                >
+                  {copy.openFor[item]}
+                </ToggleChip>
+              ))}
+            </div>
+          </Group>
+        )}
+
         {kind === 'alumni' && (
           <>
             <Group title={f.sections.igniteTime}>
@@ -627,20 +667,6 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
                 </div>
               </div>
               {tagPicker('hobbies')}
-              <div className="field">
-                <span className="field-label">{f.openFor}</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {OPEN_FOR.map((item) => (
-                    <ToggleChip
-                      key={item}
-                      pressed={values.openFor.includes(item)}
-                      onClick={() => setValue('openFor', toggle(values.openFor, item))}
-                    >
-                      {copy.openFor[item]}
-                    </ToggleChip>
-                  ))}
-                </div>
-              </div>
               {area('seeking', { maxLength: 300, rows: 2 })}
             </Group>
           </>

@@ -6,6 +6,8 @@
   "license": "MIT",
   "scripts": {
     "dev": "astro dev",
+    "dev:setup": "node scripts/dev-setup.mjs",
+    "dev:local": "node scripts/dev-local.mjs",
     "start": "astro dev",
     "build": "astro build",
     "preview": "astro preview",

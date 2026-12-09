@@ -12,6 +12,10 @@ import {
   mayDelete,
   mayDeleteRecord,
   mayEdit,
+  mayReinstate,
+  mayRetire,
+  exportTable,
+  EXPORT_COLUMNS,
   seesContact,
   monthLabel,
   NO_FILTERS,
@@ -135,13 +139,16 @@ test('who edits and deletes whom', () => {
   assert.equal(mayEdit(alumniByHand, finance), true)
   assert.equal(mayEdit(alumniByHand, member), false)
   assert.equal(mayEdit(ownProfile, member), true)
-  assert.equal(mayEdit(ownProfile, board), false)
+  // The CRM teams keep every profile, active members' too (decided 2026-12-09).
+  assert.equal(mayEdit(ownProfile, board), true)
   assert.equal(mayEdit(ownProfile, admin), true)
+  assert.equal(mayEdit(ownProfile, alumnus), false)
   assert.equal(mayEdit(alumniLogin, alumnus), true)
   assert.equal(mayEdit(alumniLogin, relations), true)
   assert.equal(mayEdit(alumniLogin, teamlead), true)
   assert.equal(mayEdit(alumniLogin, member), false)
-  assert.equal(mayEdit(ownProfile, relations), false)
+  assert.equal(mayEdit(ownProfile, relations), true)
+  assert.equal(mayEdit(ownProfile, { ...member, id: 'm9' }), false)
   assert.equal(mayDelete(contact, finance), true)
   assert.equal(mayDelete(contact, relations), false)
   assert.equal(mayDelete(contact, admin), true)
@@ -194,20 +201,48 @@ test('a contact becomes an alumnus only with consent', () => {
   assert.equal(parsePersonSave({ kind: 'alumni', listed: true }, 'member', false), null)
 })
 
-test('members decide for themselves, the CRM teams for alumni and contacts', () => {
-  assert.equal(mayDecide(contact, finance, false), true)
-  assert.equal(mayDecide(contact, relations, false), true)
-  assert.equal(mayDecide(contact, member, false), false)
-  assert.equal(mayDecide(contact, alumnus, false), false)
-  assert.equal(mayDecide(contact, admin, false), true)
-  assert.equal(mayDecide(ownProfile, member, false), true)
-  assert.equal(mayDecide(ownProfile, admin, false), false)
-  assert.equal(mayDecide(ownProfile, admin, true), true)
-  assert.equal(mayDecide(ownProfile, relations, false), false)
-  assert.equal(mayDecide(alumniLogin, relations, false), true)
-  assert.equal(mayDecide(alumniLogin, teamlead, false), true)
-  assert.equal(mayDecide(alumniLogin, member, false), false)
-  assert.equal(mayDecide(alumniLogin, admin, false), true)
+test('the person and the CRM teams decide on sharing and the website', () => {
+  assert.equal(mayDecide(contact, finance), true)
+  assert.equal(mayDecide(contact, relations), true)
+  assert.equal(mayDecide(contact, member), false)
+  assert.equal(mayDecide(contact, alumnus), false)
+  assert.equal(mayDecide(contact, admin), true)
+  assert.equal(mayDecide(ownProfile, member), true)
+  assert.equal(mayDecide(ownProfile, admin), true)
+  assert.equal(mayDecide(ownProfile, relations), true)
+  assert.equal(mayDecide(ownProfile, { ...member, id: 'm9' }), false)
+  assert.equal(mayDecide(alumniLogin, relations), true)
+  assert.equal(mayDecide(alumniLogin, teamlead), true)
+  assert.equal(mayDecide(alumniLogin, member), false)
+  assert.equal(mayDecide(alumniLogin, admin), true)
+})
+
+test('the CRM teams move members to the alumni and back, never themselves', () => {
+  const other = { kind: 'member' as const, memberId: 'm8', createdBy: 'm8' }
+  assert.equal(mayRetire(other, relations), true)
+  assert.equal(mayRetire(other, teamlead), true)
+  assert.equal(mayRetire(other, member), false)
+  assert.equal(mayRetire(other, alumnus), false)
+  assert.equal(mayRetire(ownProfile, member), false)
+  assert.equal(mayRetire({ ...other, memberId: relations.id }, relations), false)
+  assert.equal(mayRetire(alumniLogin, relations), false)
+  assert.equal(mayRetire(alumniByHand, relations), false)
+  assert.equal(mayReinstate(alumniLogin, relations), true)
+  assert.equal(mayReinstate(alumniLogin, member), false)
+  assert.equal(mayReinstate(other, relations), false)
+  assert.equal(mayReinstate(alumniByHand, relations), false)
+})
+
+test('birthday and "Ansprechbar für" are parsed for the right kinds', () => {
+  assert.deepEqual(parsePersonPatch({ birthday: '2001-03-24' }, 'member'), { birthday: '2001-03-24' })
+  assert.deepEqual(parsePersonPatch({ birthday: '' }, 'alumni'), { birthday: '' })
+  assert.equal(parsePersonPatch({ birthday: '2001-02-30' }, 'member'), null)
+  assert.equal(parsePersonPatch({ birthday: '1899-12-31' }, 'member'), null)
+  assert.equal(parsePersonPatch({ birthday: '2999-01-01' }, 'member'), null)
+  assert.equal(parsePersonPatch({ birthday: '2001-03-24' }, 'external'), null)
+  for (const kind of ['member', 'alumni', 'external'] as const)
+    assert.deepEqual(parsePersonPatch({ openFor: ['pitch', 'mentoring'] }, kind), { openFor: ['mentoring', 'pitch'] })
+  assert.equal(parsePersonPatch({ openFor: ['anything'] }, 'member'), null)
 })
 
 test('mail and phone reach plain members only when shared', () => {
@@ -252,8 +287,8 @@ test('a patch keeps to what the editor may write', () => {
   )
   assert.deepEqual(allowedPatch({ contactShared: true }, alumniLogin, member), {})
   assert.deepEqual(allowedPatch({ introducedBy: 'p-1' }, ownProfile, member), {})
-  assert.deepEqual(allowedPatch({ publicLevel: 'full' }, ownProfile, admin), {})
-  assert.deepEqual(allowedPatch({ publicLevel: 'hidden' }, ownProfile, admin), { publicLevel: 'hidden' })
+  assert.deepEqual(allowedPatch({ publicLevel: 'full' }, ownProfile, admin), { publicLevel: 'full' })
+  assert.deepEqual(allowedPatch({ publicLevel: 'full' }, ownProfile, { ...member, id: 'm9' }), {})
 })
 
 test('the view empties unshared mail and phone and keeps the CRM side to the CRM teams', () => {
@@ -540,4 +575,72 @@ test('events are kept by hand: title and day required, time as HH:MM', () => {
   assert.equal(parseEvent({ title: '' }, false), null)
   assert.deepEqual(parseEvent({ url: 'lu.ma/pitch' }, false), { url: 'https://lu.ma/pitch' })
   assert.equal(parseEvent({ luma: 'x' }, false), null)
+})
+
+test('the export table has a header and the master data of every person', () => {
+  const columns = Object.fromEntries(EXPORT_COLUMNS.map((column) => [column, column.toUpperCase()])) as Record<
+    (typeof EXPORT_COLUMNS)[number],
+    string
+  >
+  const table = exportTable(
+    [
+      {
+        id: 'm-1',
+        kind: 'member',
+        firstName: 'Anna',
+        lastName: 'Berg',
+        team: 'ignite-hr',
+        position: 'teamlead',
+        memberSince: '2025-04',
+        birthday: '2001-03-24',
+        email: 'anna@example.org',
+        tags: ['t-ki', 't-music'],
+        openFor: ['pitch'],
+        changedAt: '2026-12-01T10:00:00.000Z',
+      },
+      {
+        id: 'x',
+        kind: 'external',
+        firstName: 'Carla',
+        lastName: 'Kunde',
+        organizationId: 'o1',
+        relations: ['investor', 'mentor'],
+        email: '',
+        team: 'ignite-hr',
+      },
+    ],
+    {
+      columns,
+      kinds: { member: 'Mitglied', external: 'Kontakt' },
+      relations: { investor: 'Investor:in', mentor: 'Mentor:in' },
+      positions: { teamlead: 'Teamlead' },
+      openFor: { pitch: 'Pitch-Feedback' },
+      teams: { 'ignite-hr': 'HR' },
+      orgs: { o1: 'Fairtrail' },
+      tags: {
+        't-ki': { label: 'KI', category: 'interests' },
+        't-music': { label: 'Musik', category: 'hobbies' },
+      },
+    },
+  )
+  const at = (row: number, column: (typeof EXPORT_COLUMNS)[number]) => table[row][EXPORT_COLUMNS.indexOf(column)]
+  assert.equal(table.length, 3)
+  assert.deepEqual(
+    table[0],
+    EXPORT_COLUMNS.map((column) => column.toUpperCase()),
+  )
+  assert.equal(at(1, 'kind'), 'Mitglied')
+  assert.equal(at(1, 'team'), 'HR')
+  assert.equal(at(1, 'position'), 'Teamlead')
+  assert.equal(at(1, 'memberSince'), '04/2025')
+  assert.deepEqual(at(1, 'birthday'), { day: '2001-03-24' })
+  assert.equal(at(1, 'interests'), 'KI')
+  assert.equal(at(1, 'hobbies'), 'Musik')
+  assert.equal(at(1, 'openFor'), 'Pitch-Feedback')
+  assert.deepEqual(at(1, 'changedAt'), { day: '2026-12-01' })
+  assert.equal(at(2, 'team'), '')
+  assert.equal(at(2, 'organization'), 'Fairtrail')
+  assert.equal(at(2, 'relations'), 'Investor:in, Mentor:in')
+  assert.equal(at(2, 'email'), '')
+  assert.equal(at(2, 'birthday'), '')
 })
