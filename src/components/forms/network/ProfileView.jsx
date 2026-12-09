@@ -1,5 +1,5 @@
 /**
- * The content of a profile window in the Netzwerk (opened by NetworkDirectory as a hover preview or pinned): left the
+ * The content of a profile window in the Netzwerk (opened by NetworkDirectory on a click): left the
  * photo, name, marks and the facts (IGNITE, studies, tags), right the personal profile, contact and, for contacts and
  * alumni added by hand, where they come from, who looks after them, the next step and the logged history. Fields the
  * viewer may not see arrive empty with their level in `locked` and show a hint whom to ask instead.
@@ -328,6 +328,9 @@ function EventList({ person, ctx }) {
   )
 }
 
+/** "24.03.2001" for a YYYY-MM-DD day. */
+const birthdayLabel = (day) => `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}`
+
 const years = (from, to) => (from || to ? [from, to].filter(Boolean).join('–') : '')
 
 export default function ProfileView({ person, ctx, headingId, actions }) {
@@ -472,6 +475,11 @@ export default function ProfileView({ person, ctx, headingId, actions }) {
               <p className="whitespace-pre-line text-sm">{person.publicText}</p>
             </Section>
           )}
+          {person.birthday && (
+            <Section title={p.birthday}>
+              <p className="text-sm">{birthdayLabel(person.birthday)}</p>
+            </Section>
+          )}
           {person.city && (
             <Section title={p.city}>
               <p className="text-sm">{person.city}</p>
@@ -511,6 +519,30 @@ export function ProfileActions({ person, ctx, onEdit }) {
       {person.mayEdit && (
         <button type="button" className={TOOL_BUTTON} onClick={onEdit}>
           {copy.profile.edit}
+        </button>
+      )}
+      {person.mayRetire && (
+        <button
+          type="button"
+          className={TOOL_BUTTON}
+          disabled={busy}
+          onClick={() =>
+            window.confirm(fill(copy.profile.confirmRetire, { name })) && run({ action: 'retire', id: person.id })
+          }
+        >
+          {copy.profile.retire}
+        </button>
+      )}
+      {person.mayReinstate && (
+        <button
+          type="button"
+          className={TOOL_BUTTON}
+          disabled={busy}
+          onClick={() =>
+            window.confirm(fill(copy.profile.confirmReinstate, { name })) && run({ action: 'reinstate', id: person.id })
+          }
+        >
+          {copy.profile.reinstate}
         </button>
       )}
       {person.mayDelete && (

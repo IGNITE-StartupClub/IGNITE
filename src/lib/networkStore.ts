@@ -17,7 +17,7 @@ import { ObjectId } from 'mongodb'
 import { berlinDay } from './contacts'
 import { emailFingerprint, fieldKeys, open, seal, type FieldKeys } from './fieldCrypto'
 import { listRevision, revisionOf } from './liveUpdates'
-import { database, displayName, setUpInBackground } from './members'
+import { database, displayName, retireToAlumni, savePosition, setUpInBackground } from './members'
 import { photoPath } from './emailSignature'
 import { parseTeam } from './tasks'
 import {
@@ -31,6 +31,8 @@ import {
   mayDelete,
   mayDeleteRecord,
   mayEdit,
+  mayReinstate,
+  mayRetire,
   parsePersonSave,
   QUESTIONS,
   SEED_TAGS,
@@ -95,6 +97,7 @@ interface PersonDoc {
   /** The Berlin day the semester was entered, so it counts on by itself. */
   semesterOn?: string
   answers?: Partial<Record<Question, string>>
+  birthday?: string
   email?: string
   emailHash?: string | null
   phone?: string
@@ -163,6 +166,7 @@ interface MemberDoc {
   signature?: import('./emailSignature').SavedSignature
   team?: string
   position?: Position
+  role?: 'member' | 'admin'
   addedAt: Date
 }
 
@@ -236,6 +240,7 @@ const SEALED = [
   'city',
   'major',
   'minor',
+  'birthday',
   'email',
   'phone',
   'linkedin',
@@ -348,7 +353,7 @@ function personSummary(
   const rights = { kind, memberId: doc.memberId, createdBy: doc.createdBy }
   const names = account ? accountNames(account) : { firstName: plain.firstName ?? '', lastName: plain.lastName ?? '' }
   const own = doc.memberId === viewer.id
-  const decides = mayDecide(rights, viewer, false)
+  const decides = mayDecide(rights, viewer)
   // The care notes (network.ts careOf) are for the CRM teams: the last logged contact, else the day the person was added,
   // and the day of the automatic deletion of an external contact.
   const cared = isCrm(viewer) && kind !== 'member'
@@ -389,6 +394,9 @@ function personSummary(
     changedAt: doc.changedAt.toISOString(),
     mayEdit: mayEdit(rights, viewer),
     mayDelete: mayDelete(rights, viewer),
+    // Admins cannot be alumni (admin page), so they are never offered for the switch.
+    mayRetire: mayRetire(rights, viewer) && account?.role !== 'admin',
+    mayReinstate: mayReinstate(rights, viewer),
     mayDecide: decides,
     lastContact: cared ? lastEntry || berlinDay(doc.createdAt.getTime()) : '',
     expiresOn: cared && doc.expiresAt ? berlinDay(doc.expiresAt.getTime()) : '',
@@ -449,7 +457,12 @@ export async function networkState(viewer: Viewer) {
     orgs.find().toArray(),
     tags.find().toArray(),
     members
-      .find({}, { projection: { email: 1, firstName: 1, lastName: 1, signature: 1, team: 1, position: 1, addedAt: 1 } })
+      .find(
+        {},
+        {
+          projection: { email: 1, firstName: 1, lastName: 1, signature: 1, team: 1, position: 1, role: 1, addedAt: 1 },
+        },
+      )
       .toArray(),
     photos.find({}, { projection: { _id: 1, email: 1 }, sort: { createdAt: 1 } }).toArray(),
     events.find().toArray(),
@@ -561,6 +574,7 @@ type SaveResult =
   | 'forbidden'
   | 'duplicate'
   | 'teamLocked'
+  | 'birthdayMissing'
 
 /**
  * Changes the given fields of a person. `raw` is checked against the person's kind here, because only the store
@@ -617,6 +631,9 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
     })
   )
     return 'invalid'
+  // Members enter their birthday on their own profile (decided 2026-12-09); the CRM teams may keep a profile without it.
+  if (kind === 'member' && doc.memberId === viewer.id && !(changes.birthday ?? stored.birthday))
+    return 'birthdayMissing'
   if (!Object.keys(changes).length) return { code: 'unchanged', id: doc._id }
 
   const emailHash = changes.email ? emailFingerprint(cryptoKeys(), changes.email) : null
@@ -932,6 +949,54 @@ export async function becameAlumni(memberId: string, actorId: string): Promise<v
     },
     { upsert: true },
   )
+}
+
+/**
+ * A CRM team moves an active member to the alumni from the profile window (decided 2026-12-09): the same as on the
+ * admin page (members.ts retireToAlumni: open tasks are freed, calendar feed and AI connections end, the login is
+ * limited to the Netzwerk), then becameAlumni. Answers the address for the admin log, or why not.
+ */
+export async function retirePerson(
+  id: string,
+  viewer: Viewer,
+): Promise<{ code: 'becameAlumni'; email: string } | 'unknown' | 'forbidden' | 'adminAlumni'> {
+  const found = await findPerson(id)
+  if (!found?.account) return 'unknown'
+  const { doc, account } = found
+  if (!mayRetire({ kind: kindOfAccount(account), memberId: doc.memberId, createdBy: doc.createdBy }, viewer))
+    return 'forbidden'
+  if (account.role === 'admin') return 'adminAlumni'
+  const memberId = await retireToAlumni(account.email)
+  if (!memberId) return 'unknown'
+  await becameAlumni(memberId, viewer.id)
+  return { code: 'becameAlumni', email: account.email }
+}
+
+/**
+ * Undoes the switch: the alumnus is an active member again, with the login of a member (CRM teams, decided
+ * 2026-12-09). Freed tasks and ended connections stay gone; the IGNITE years stay in the profile.
+ */
+export async function reinstatePerson(
+  id: string,
+  viewer: Viewer,
+): Promise<{ code: 'becameMember'; email: string } | 'unknown' | 'forbidden'> {
+  const found = await findPerson(id)
+  if (!found?.account) return 'unknown'
+  const { doc, account } = found
+  if (!mayReinstate({ kind: kindOfAccount(account), memberId: doc.memberId, createdBy: doc.createdBy }, viewer))
+    return 'forbidden'
+  await savePosition(account.email, 'member')
+  const { people } = await collections()
+  const now = new Date()
+  await people.updateOne(
+    { _id: doc._id },
+    {
+      $set: { kind: 'member', updatedBy: viewer.id, updatedAt: now },
+      $setOnInsert: { memberId: doc.memberId, createdBy: doc.createdBy, createdAt: doc.createdAt, changedAt: now },
+    },
+    { upsert: true },
+  )
+  return { code: 'becameMember', email: account.email }
 }
 
 /** A member was removed: their profile goes with the account, and nobody points at it any more. */

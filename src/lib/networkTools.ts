@@ -112,6 +112,7 @@ type Saved =
   | 'forbidden'
   | 'duplicate'
   | 'teamLocked'
+  | 'birthdayMissing'
 
 export interface NetworkToolStore {
   /** The Netzwerk as the member sees it (networkState). */
@@ -198,12 +199,13 @@ const PERSON_PROPERTIES: Properties = {
   ignite_role: field('Rolle bei IGNITE, nur Alumni'),
   engagement: field('Was die Person bei IGNITE gemacht hat, nur Alumni'),
   career: list('Berufliche Stationen, eine pro Eintrag; ersetzt die bisherigen, nur Alumni'),
-  open_for: list('Wofür die Person ansprechbar ist; ersetzt die bisherigen, nur Alumni', {
+  open_for: list('Wofür die Person ansprechbar ist, nur wenn sie dabei wirklich weiterhelfen kann; ersetzt die bisherigen', {
     type: 'string',
     enum: OPEN_FOR,
   }),
   seeking: field('Was die Person gerade sucht, nur Alumni'),
   major: field('Studiengang'),
+  birthday: field('Geburtstag, YYYY-MM-DD, nur Mitglieder und Alumni; bei Mitgliedern Pflicht'),
   minor: field('Minor, nur Mitglieder'),
   semester: whole('Fachsemester jetzt, nur Mitglieder; zählt danach von selbst weiter'),
   member_since: field('Dabei seit, YYYY-MM, nur Mitglieder'),
@@ -357,6 +359,7 @@ function checkSaved(result: Saved | { id: string } | string, notFound: string): 
   if (result === 'forbidden') throw new ToolError(FORBIDDEN)
   if (result === 'duplicate') throw new ToolError(DUPLICATE_EMAIL)
   if (result === 'invalid') throw new ToolError('Die Angaben passen nicht zusammen, etwa bei ignite_from und ignite_to.')
+  if (result === 'birthdayMissing') throw new ToolError('Mitglieder brauchen einen Geburtstag. Gib birthday mit an.')
   throw new Error(`Unexpected network outcome: ${result}`)
 }
 
@@ -470,6 +473,7 @@ export function networkTools(viewer: Viewer, store: NetworkToolStore, now: () =>
             return tag ? [{ label: tag.label, category: tag.category }] : []
           }),
           member_since: person.memberSince,
+          birthday: person.birthday,
           major: person.major,
           minor: person.minor,
           semester: person.semester,
@@ -627,7 +631,7 @@ export function networkTools(viewer: Viewer, store: NetworkToolStore, now: () =>
             'Über den Assistenten ändern nur Teamleads und Vorstand andere Profile. Das Mitglied kann es im Netzwerk-Tab ändern, wenn es dort darf.',
           )
         }
-        if (!person.mayEdit) throw new ToolError('Dieses Profil darfst du nicht ändern. Aktive Mitglieder pflegen es selbst.')
+        if (!person.mayEdit) throw new ToolError('Dieses Profil darfst du nicht ändern. Profile ändern die Person selbst und die CRM-Teams.')
         const fields = personFields(args, person.kind)
         checkReferences(fields, state, person.id)
         const tags = await changedTags(args, person.tags ?? [], state, store)

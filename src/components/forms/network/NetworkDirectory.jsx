@@ -3,19 +3,29 @@
  * name, with the name search, team, function and group filters at hand and study programme, tag categories,
  * relationship, organisation and "Ansprechbar für" under "Weitere Filter". Active filters show as removable chips.
  * Grouping by team or group only rearranges the matches.
- * Profiles open as a window over the overview (concept section 5): hovering a card shows it after a short delay and
- * keeps it while the pointer is on the card or the window; a click (or a tap, without hover) pins it as a modal dialog
- * until it is closed with the cross, Escape or the backdrop. The pinned profile and an open organisation are the URL
+ * Profiles open as a window over the overview (concept section 5) on a click or tap, not on hover (decided 2026-12-09),
+ * as a modal dialog until it is closed with the cross, Escape or the backdrop. The pinned profile and an open organisation are the URL
  * hash (#<id>), each a history entry, so Back closes them; #profil opens the own profile form (link in the profile
- * menu). Posts { action, ... } to /api/members/network and shows the state it answers; useLiveRefresh fetches changes
+ * menu). The CRM teams export the filtered people as an Excel file (exportTable, xlsx.ts). Posts { action, ... } to /api/members/network and shows the state it answers; useLiveRefresh fetches changes
  * of others while the page is in use.
  * Props: copy (memberArea.network.directory), photoCopy and optional (PhotoCropper's copy), initialState
  * (networkState without revision), initialRevision, viewer
  * ({ id, role, position }), view ('people' | 'orgs' | 'events'), teams ([{ id, name, division }]), paths
  * ({ people, orgs, events }), locale, today (YYYY-MM-DD in Berlin). An open event is the hash #event-<id>.
  */
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Building2, CalendarDays, ChevronDown, Copy, Plus, SlidersHorizontal, Tags, UserRound, X } from 'lucide-react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  Building2,
+  CalendarDays,
+  ChevronDown,
+  Copy,
+  FileSpreadsheet,
+  Plus,
+  SlidersHorizontal,
+  Tags,
+  UserRound,
+  X,
+} from 'lucide-react'
 import {
   byName,
   distinctValues,
@@ -24,6 +34,7 @@ import {
   groupPeople,
   GROUPINGS,
   careOf,
+  exportTable,
   ORG_STATUSES,
   monthLabel,
   NO_FILTERS,
@@ -33,6 +44,7 @@ import {
   TAG_CATEGORIES,
   isCrm,
 } from '../../../lib/network'
+import { xlsxFile } from '../../../lib/xlsx'
 import { fetchNews, useLiveRefresh } from '../useLiveRefresh'
 import { Chip, fill, Menu, PRIMARY_BUTTON, SearchField, TOOL_BUTTON } from '../memberUi'
 import { Avatar, FilterMenu, Guard, RemovableChip, SOFT_BADGE, STRONG_BADGE } from './networkUi'
@@ -43,12 +55,8 @@ import { EventBody, EventCard, EventForm } from './EventViews.jsx'
 import '../forms.css'
 
 const ERROR_CODES = ['invalid', 'unknown', 'forbidden', 'duplicate', 'error']
-const HOVER_OPEN_MS = 400
-const HOVER_SWITCH_MS = 180
-const HOVER_CLOSE_MS = 280
 const OWN_PROFILE = 'profil'
 const EVENT_PREFIX = 'event-'
-const PREVIEW_WIDTH = 760
 
 const nameOfPerson = (person) => [person.firstName, person.lastName].filter(Boolean).join(' ')
 
@@ -86,7 +94,7 @@ function cardLines(person, lookups, copy) {
 /** "31.01." for a Berlin day; the year is clear from the context of a two-month notice. */
 const shortDay = (day) => `${day.slice(8, 10)}.${day.slice(5, 7)}.`
 
-function PersonCard({ person, ctx, onEnter, onLeave, onPin }) {
+function PersonCard({ person, ctx, onPin }) {
   const { copy, lookups, today } = ctx
   const name = nameOfPerson(person)
   const [first, second] = cardLines(person, lookups, copy)
@@ -98,8 +106,6 @@ function PersonCard({ person, ctx, onEnter, onLeave, onPin }) {
       data-person={person.id}
       aria-label={fill(copy.openProfile, { name })}
       aria-haspopup="dialog"
-      onPointerEnter={(e) => onEnter(person.id, e)}
-      onPointerLeave={onLeave}
       onClick={() => onPin(person.id)}
       className="relative flex h-full w-full flex-col gap-3 rounded-card border border-border bg-bg p-4 text-left transition-colors hover:border-border-strong hover:bg-bg-subtle focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
     >
@@ -140,41 +146,6 @@ function PersonCard({ person, ctx, onEnter, onLeave, onPin }) {
   )
 }
 
-/** The hover preview beside its card; it measures itself once shown, so it never leaves the window. */
-function Preview({ anchor, children, onEnter, onLeave, label }) {
-  const ref = useRef(null)
-  const [style, setStyle] = useState(() => ({
-    visibility: 'hidden',
-    left: 0,
-    top: 0,
-    width: Math.min(PREVIEW_WIDTH, document.documentElement.clientWidth - 32),
-  }))
-  useLayoutEffect(() => {
-    const vw = document.documentElement.clientWidth
-    const vh = window.innerHeight
-    const width = Math.min(PREVIEW_WIDTH, vw - 32)
-    let left = anchor.right + 12
-    if (left + width > vw - 16) left = anchor.left - 12 - width
-    if (left < 16) left = Math.max(16, (vw - width) / 2)
-    const height = ref.current.offsetHeight
-    const top = Math.max(16, Math.min(anchor.top, vh - height - 16))
-    setStyle({ left, top, width })
-  }, [anchor])
-  return (
-    <div
-      ref={ref}
-      role="dialog"
-      aria-label={label}
-      onPointerEnter={onEnter}
-      onPointerLeave={onLeave}
-      style={style}
-      className="fixed z-40 max-h-[calc(100vh-2rem)] overflow-y-auto rounded-card border border-border-strong bg-bg p-6 text-fg shadow-2xl"
-    >
-      {children}
-    </div>
-  )
-}
-
 export default function NetworkDirectory({
   copy,
   photoCopy,
@@ -199,7 +170,6 @@ export default function NetworkDirectory({
   const [eventQuery, setEventQuery] = useState('')
   const [mailNote, setMailNote] = useState('')
   const [route, setRoute] = useState('')
-  const [preview, setPreview] = useState(null) // { id, anchor }
   const [editing, setEditing] = useState(null) // { key, person, kind, initialOrg }
   const [editingOrg, setEditingOrg] = useState(null) // { key, org }
   const [editingEvent, setEditingEvent] = useState(null) // { key, event }
@@ -207,7 +177,6 @@ export default function NetworkDirectory({
   const [result, setResult] = useState(null)
   const revision = useRef(initialRevision)
   const sent = useRef(0)
-  const timers = useRef({ open: 0, close: 0 })
   const profileDialog = useRef(null)
   const orgDialog = useRef(null)
   const eventDialog = useRef(null)
@@ -302,38 +271,7 @@ export default function NetworkDirectory({
     if (editingEvent) eventForm.current?.showModal()
   }, [editingEvent?.key])
 
-  // ---- Hover preview.
-  const clear = (name) => window.clearTimeout(timers.current[name])
-  const enterCard = (id, event) => {
-    if (event.pointerType !== 'mouse' || pinnedId) return
-    clear('close')
-    clear('open')
-    const anchor = event.currentTarget.getBoundingClientRect()
-    if (preview?.id === id) return
-    timers.current.open = window.setTimeout(() => setPreview({ id, anchor }), preview ? HOVER_SWITCH_MS : HOVER_OPEN_MS)
-  }
-  const leave = () => {
-    clear('open')
-    clear('close')
-    timers.current.close = window.setTimeout(() => setPreview(null), HOVER_CLOSE_MS)
-  }
-  const enterPreview = () => clear('close')
-
-  useEffect(() => {
-    if (!preview) return
-    const close = (e) => (e.type === 'scroll' || e.key === 'Escape') && setPreview(null)
-    window.addEventListener('keydown', close)
-    window.addEventListener('scroll', close, { passive: true })
-    return () => {
-      window.removeEventListener('keydown', close)
-      window.removeEventListener('scroll', close)
-    }
-  }, [preview])
-
   const pin = (id) => {
-    clear('open')
-    clear('close')
-    setPreview(null)
     if (route !== id) go(id)
   }
 
@@ -494,10 +432,11 @@ export default function NetworkDirectory({
       organization: data.orgs
         .filter((org) => orgCounts[org.id])
         .map((org) => ({ value: org.id, label: org.name, count: orgCounts[org.id] })),
-      openFor: OPEN_FOR.filter((value) => openForCounts[value]).map((value) => ({
+      // Every topic, also before anyone picked it, so the filter always shows what it offers.
+      openFor: OPEN_FOR.map((value) => ({
         value,
         label: copy.openFor[value],
-        count: openForCounts[value],
+        count: openForCounts[value] ?? 0,
       })),
       tags: Object.fromEntries(
         TAG_CATEGORIES.map((category) => [
@@ -564,7 +503,6 @@ export default function NetworkDirectory({
   ]
 
   const pinned = pinnedId && data.people.find((person) => person.id === pinnedId)
-  const previewed = preview && data.people.find((person) => person.id === preview.id)
   const openOrg = orgId && data.orgs.find((org) => org.id === orgId)
   const orgPeople = (id) =>
     data.people
@@ -648,6 +586,31 @@ export default function NetworkDirectory({
   }
   useEffect(() => setMailNote(''), [filters])
 
+  // ---- Excel export of the selection, CRM teams only. The people are what the server sent this viewer (viewFor).
+  const exportExcel = () => {
+    const table = exportTable(shown, {
+      columns: copy.exportExcel.columns,
+      kinds: copy.kinds,
+      relations: copy.relations,
+      positions: copy.positions,
+      openFor: copy.openFor,
+      teams: Object.fromEntries(teams.map((team) => [team.id, team.name])),
+      orgs: Object.fromEntries(data.orgs.map((org) => [org.id, org.name])),
+      tags: Object.fromEntries(data.tags.map((tag) => [tag.id, { label: tag.label, category: tag.category }])),
+    })
+    const blob = new Blob([xlsxFile(copy.exportExcel.sheet, table)], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${copy.exportExcel.file}-${today}.xlsx`
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+
   const actions = (
     <div className="flex flex-wrap gap-2">
       {me && (
@@ -727,6 +690,18 @@ export default function NetworkDirectory({
 
   return (
     <div className="flex flex-col gap-5">
+      {/* Members must enter their birthday (decided 2026-12-09); the reminder stays until they did. */}
+      {me?.kind === 'member' && !me.birthday && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border-strong bg-bg-subtle px-4 py-3 text-sm"
+        >
+          <span>{copy.birthdayReminder}</span>
+          <button type="button" className={TOOL_BUTTON} onClick={() => startEdit(me)}>
+            {copy.birthdayReminderButton}
+          </button>
+        </div>
+      )}
       {view === 'people' ? (
         <>
           <div className="flex flex-col gap-3 rounded-card border border-border bg-bg p-4">
@@ -882,6 +857,18 @@ export default function NetworkDirectory({
                 <Copy aria-hidden="true" className="h-4 w-4" />
                 {fill(copy.copyMails.button, { count: mails.length })}
               </button>
+              {crm && (
+                <button
+                  type="button"
+                  className={TOOL_BUTTON}
+                  disabled={!shown.length}
+                  title={shown.length ? undefined : copy.exportExcel.none}
+                  onClick={exportExcel}
+                >
+                  <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
+                  {fill(copy.exportExcel.button, { count: shown.length })}
+                </button>
+              )}
             </div>
           </div>
 
@@ -912,7 +899,7 @@ export default function NetworkDirectory({
                 <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
                   {group.people.map((person) => (
                     <li key={person.id}>
-                      <PersonCard person={person} ctx={ctx} onEnter={enterCard} onLeave={leave} onPin={pin} />
+                      <PersonCard person={person} ctx={ctx} onPin={pin} />
                     </li>
                   ))}
                 </ul>
@@ -1041,19 +1028,6 @@ export default function NetworkDirectory({
             ))
           )}
         </>
-      )}
-
-      {previewed && !pinned && (
-        <Guard key={previewed.id} onError={() => setPreview(null)}>
-          <Preview
-            anchor={preview.anchor}
-            onEnter={enterPreview}
-            onLeave={leave}
-            label={fill(copy.profile.label, { name: nameOfPerson(previewed) })}
-          >
-            <ProfileView person={previewed} ctx={{ ...ctx, pinned: false }} headingId="network-preview-heading" />
-          </Preview>
-        </Guard>
       )}
 
       <dialog

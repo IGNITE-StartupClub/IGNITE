@@ -137,7 +137,10 @@ export const QUESTIONS = [
 ] as const
 export type Question = (typeof QUESTIONS)[number]
 
-/** What alumni can be asked for; also a filter. */
+/**
+ * What a person can be asked for ("Ansprechbar für"), offered on every profile and filled only by those who can help with
+ * the topic (decided 2026-12-09); also a filter.
+ */
 export const OPEN_FOR = ['mentoring', 'pitch', 'funding', 'investors', 'tech', 'marketing', 'legal', 'jobs'] as const
 
 /** What members log on a contact. `done` is added when a next step is marked as done. */
@@ -254,6 +257,13 @@ function instagram(value: unknown): Parsed<string> {
 
 const website = (value: unknown) => url(value, null)
 
+/** A birthday: a real day from 1900 to today, or ''. */
+function birthday(value: unknown): Parsed<string> {
+  const parsed = day(value)
+  if (parsed === INVALID || !parsed) return parsed
+  return parsed >= '1900-01-01' && parsed <= new Date().toISOString().slice(0, 10) ? parsed : INVALID
+}
+
 /** YYYY-MM-DD or ''. */
 function day(value: unknown): Parsed<string> {
   const raw = text(value, 10)
@@ -348,6 +358,8 @@ export interface PersonFields {
   minor: string
   semester: number | null
   answers: Partial<Record<Question, string>>
+  /** YYYY-MM-DD; members must enter it on their own profile, alumni may (decided 2026-12-09). */
+  birthday: string
   // Contact
   email: string
   phone: string
@@ -397,6 +409,7 @@ const PERSON_PARSERS: Parsers<PersonFields> = {
   minor: (value) => text(value, 100),
   semester,
   answers,
+  birthday,
   email,
   phone,
   linkedin,
@@ -440,11 +453,12 @@ const COMMON = [
   'linkedin',
   'instagram',
   'website',
+  'openFor',
   'publicLevel',
   'publicText',
   'publicNote',
 ] as const
-const MEMBER_ONLY = ['team', 'memberSince', 'major', 'minor', 'semester', 'answers'] as const
+const MEMBER_ONLY = ['team', 'memberSince', 'major', 'minor', 'semester', 'answers', 'birthday'] as const
 const ALUMNI_ONLY = [
   'igniteFrom',
   'igniteTo',
@@ -452,10 +466,10 @@ const ALUMNI_ONLY = [
   'engagement',
   'about',
   'career',
-  'openFor',
   'seeking',
   'major',
   'answers',
+  'birthday',
   'contactShared',
 ] as const
 const BY_HAND = [
@@ -710,14 +724,19 @@ export interface PersonRights {
 }
 
 /**
- * Who changes a person: everyone their own profile, admins every profile, the CRM teams everyone added by hand and
- * every alumnus, also with a login, because not every alumnus keeps their profile themselves (decided 2026-12-02).
- * Active members keep their profile themselves.
+ * Who changes a person: everyone their own profile, the CRM teams (admins included) every profile, so they can keep
+ * the whole Netzwerk clean (decided 2026-12-09; before, active members kept their profile alone).
  */
-export const mayEdit = (person: PersonRights, viewer: Viewer): boolean =>
-  viewer.role === 'admin' ||
-  person.memberId === viewer.id ||
-  ((!person.memberId || person.kind === 'alumni') && isCrm(viewer))
+export const mayEdit = (person: PersonRights, viewer: Viewer): boolean => person.memberId === viewer.id || isCrm(viewer)
+
+/**
+ * Who moves an active member to the alumni and back: the CRM teams, from the profile window (decided 2026-12-09), never
+ * for their own account. Admins cannot become alumni; the store checks that against the account.
+ */
+export const mayRetire = (person: PersonRights, viewer: Viewer): boolean =>
+  !!person.memberId && person.memberId !== viewer.id && person.kind === 'member' && isCrm(viewer)
+export const mayReinstate = (person: PersonRights, viewer: Viewer): boolean =>
+  !!person.memberId && person.memberId !== viewer.id && person.kind === 'alumni' && isCrm(viewer)
 
 /** Only the CRM teams add people. */
 export const mayCreate = (viewer: Viewer): boolean => isCrm(viewer)
@@ -736,21 +755,19 @@ export const mayDelete = (person: PersonRights, viewer: Viewer): boolean =>
   !person.memberId && mayDeleteRecord(person.createdBy, viewer)
 
 /**
- * Who decides whether mail and phone are shared with every member and how someone appears on the public website.
- * Active members decide for themselves; admins may only narrow it (unshare, take a profile off the website). Alumni
- * decide for themselves too, but most never come back after leaving, so the CRM teams decide for them as well and
- * record how the person agreed. People added by hand are kept by every CRM team, so they decide for them too, also
- * when whoever added them has left (both decided 2026-12-02).
+ * Who decides whether mail and phone are shared with every member and how someone appears on the public website: the
+ * person themselves and the CRM teams, who keep every profile and record how the person agreed (decided 2026-12-02 for
+ * contacts and alumni, 2026-12-09 for active members too).
  */
-export function mayDecide(person: PersonRights, viewer: Viewer, narrowing: boolean): boolean {
-  if (person.memberId === viewer.id) return true
-  if (person.memberId && person.kind === 'member') return narrowing && viewer.role === 'admin'
-  return isCrm(viewer)
-}
+export const mayDecide = (person: PersonRights, viewer: Viewer): boolean =>
+  person.memberId === viewer.id || isCrm(viewer)
 
 /** Mail and phone: the person, the CRM teams, and everyone when shared; a member's own profile always shares. */
 export const seesContact = (person: PersonRights & { contactShared?: boolean }, viewer: Viewer): boolean =>
   person.memberId === viewer.id || isCrm(viewer) || person.kind === 'member' || person.contactShared === true
+
+/** What the person or the CRM teams decide (mayDecide). */
+const DECIDED: readonly (keyof PersonFields)[] = ['contactShared', 'publicLevel', 'publicText', 'publicNote']
 
 /**
  * The part of a patch the viewer may write. The CRM side is for the CRM teams; the kind only changes for people added
@@ -768,9 +785,7 @@ export function allowedPatch(
     if (key === 'kind' && stored.memberId) continue
     if (BY_HAND_FIELDS.includes(key) && stored.kind === 'member') continue
     if ((PRIVATE_CONTACT as readonly string[]).includes(key) && !seesContact(stored, viewer)) continue
-    if (key === 'contactShared' && !mayDecide(stored, viewer, value === false)) continue
-    if (key === 'publicLevel' && !mayDecide(stored, viewer, value === 'hidden')) continue
-    if ((key === 'publicText' || key === 'publicNote') && !mayDecide(stored, viewer, false)) continue
+    if (DECIDED.includes(key) && !mayDecide(stored, viewer)) continue
     ;(result as Record<string, unknown>)[key] = value
   }
   return result
@@ -1107,3 +1122,125 @@ export function groupPeople<T extends ListedPerson>(
 /** The distinct values of a field across people, sorted, for the "Studiengang" filter. */
 export const distinctValues = (people: ListedPerson[], pick: (person: ListedPerson) => string | undefined): string[] =>
   [...new Set(people.map(pick).filter((value): value is string => !!value))].sort((a, b) => a.localeCompare(b, 'de'))
+
+// ---------------------------------------------------------------------------------------------------------------
+// Excel export
+
+/** The columns of the Excel export, in order (decided 2026-12-09: the master data, no history or notes). */
+export const EXPORT_COLUMNS = [
+  'firstName',
+  'lastName',
+  'kind',
+  'relations',
+  'team',
+  'position',
+  'memberSince',
+  'organization',
+  'headline',
+  'city',
+  'birthday',
+  'email',
+  'phone',
+  'linkedin',
+  'instagram',
+  'website',
+  'major',
+  'minor',
+  'semester',
+  'interests',
+  'skills',
+  'hobbies',
+  'industries',
+  'openFor',
+  'igniteTime',
+  'igniteRole',
+  'changedAt',
+] as const
+export type ExportColumn = (typeof EXPORT_COLUMNS)[number]
+
+/** A person as the island has them: already cut to what the viewer may see (viewFor), so the export shows no more. */
+export interface ExportedPerson extends ListedPerson {
+  memberSince?: string
+  birthday?: string
+  email?: string
+  phone?: string
+  linkedin?: string
+  instagram?: string
+  website?: string
+  minor?: string
+  semester?: number | null
+  igniteFrom?: number | null
+  igniteTo?: number | null
+  igniteRole?: string
+  changedAt?: string
+}
+
+/**
+ * The rows of the Excel export: the header, then one row per person. Labels come from the page's copy; days stay
+ * `{ day }` so the sheet shows them as dates. Only the CRM teams export, and every value comes from what the server
+ * sent this viewer, so mail and phone appear exactly where the viewer may see them.
+ */
+export function exportTable(
+  people: ExportedPerson[],
+  labels: {
+    columns: Record<ExportColumn, string>
+    kinds: Record<string, string>
+    relations: Record<string, string>
+    positions: Record<string, string>
+    openFor: Record<string, string>
+    teams: Record<string, string>
+    orgs: Record<string, string>
+    tags: Record<string, { label: string; category: string }>
+  },
+): (string | number | { day: string } | null)[][] {
+  const list = (values: string[] | undefined, names: Record<string, string>) =>
+    (values ?? [])
+      .map((value) => names[value])
+      .filter(Boolean)
+      .join(', ')
+  const tagsOf = (person: ExportedPerson, category: TagCategory) =>
+    (person.tags ?? [])
+      .map((id) => labels.tags[id])
+      .filter((tag) => tag?.category === category)
+      .map((tag) => tag.label)
+      .join(', ')
+  const cell = (person: ExportedPerson, column: ExportColumn) => {
+    switch (column) {
+      case 'kind':
+        return labels.kinds[person.kind] ?? ''
+      case 'relations':
+        return list(person.relations, labels.relations)
+      case 'team':
+        return person.kind === 'member' ? (labels.teams[person.team ?? ''] ?? '') : ''
+      case 'position':
+        return person.kind === 'member' ? (labels.positions[person.position ?? ''] ?? '') : ''
+      case 'memberSince':
+        return person.kind === 'member' ? monthLabel(person.memberSince ?? '') : ''
+      case 'organization':
+        return person.organizationId ? (labels.orgs[person.organizationId] ?? '') : ''
+      case 'birthday':
+        return person.birthday ? { day: person.birthday } : ''
+      case 'semester':
+        return person.semester ?? ''
+      case 'interests':
+      case 'skills':
+      case 'hobbies':
+      case 'industries':
+        return tagsOf(person, column)
+      case 'openFor':
+        return list(person.openFor, labels.openFor)
+      case 'igniteTime':
+        return person.igniteFrom || person.igniteTo
+          ? [person.igniteFrom, person.igniteTo].filter(Boolean).join('–')
+          : ''
+      case 'changedAt':
+        return person.changedAt ? { day: person.changedAt.slice(0, 10) } : ''
+      default:
+        return (person[column] as string | undefined) ?? ''
+    }
+  }
+  return [
+    EXPORT_COLUMNS.map((column) => labels.columns[column]),
+    ...people.map((person) => EXPORT_COLUMNS.map((column) => cell(person, column))),
+  ]
+}

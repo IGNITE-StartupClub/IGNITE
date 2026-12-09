@@ -28,7 +28,9 @@ import {
   mergeTag,
   networkRevision,
   networkState,
+  reinstatePerson,
   removeEntry,
+  retirePerson,
   renameTag,
   saveOrg,
   saveEvent,
@@ -36,6 +38,7 @@ import {
   unlinkEvent,
 } from '../../../lib/networkStore'
 import { logError } from '../../../lib/errorLog'
+import { logAdminAction } from '../../../lib/members'
 
 const viewerOf = (member: App.Locals['member']): Viewer => ({
   id: member!.id,
@@ -56,12 +59,22 @@ export const GET: APIRoute = async ({ url, locals }) => {
   }
 }
 
-const STATUS: Record<string, number> = { invalid: 400, forbidden: 403, teamLocked: 403, unknown: 404, duplicate: 409 }
+const STATUS: Record<string, number> = {
+  invalid: 400,
+  birthdayMissing: 400,
+  forbidden: 403,
+  teamLocked: 403,
+  adminAlumni: 409,
+  unknown: 404,
+  duplicate: 409,
+}
 
 /**
  * The Netzwerk of the members area (NetworkDirectory island). Body: { action, ... }:
  * - 'create' { person }: an external contact or an alumnus without a login (parseNewPerson); CRM teams only
  * - 'save' { id, person }: the changed fields of a person; the store checks them against the person's kind and rights
+ * - 'retire' { id }: an active member becomes an alumnus; 'reinstate' { id }: back to an active member; CRM teams
+ *   only, logged like the admin page's position change
  * - 'delete' { id }, 'entry' { id, entry }, 'removeEntry' { id, entryId }, 'done' { id }: as the CRM had them
  * - 'saveOrg' { id?, org }, 'deleteOrg' { id }
  * - 'tag' { tag: { category, label } }: adds to the pool (or finds the tag of that name) and answers its id
@@ -100,6 +113,18 @@ export const POST: APIRoute = async ({ request, locals }) => {
       code = take(await createPerson(parsed.kind, parsed.fields, viewer), 'saved')
     } else if (action === 'save' && id) {
       code = take(await savePerson(id, body.person, viewer), 'saved')
+    } else if ((action === 'retire' || action === 'reinstate') && id) {
+      const result = action === 'retire' ? await retirePerson(id, viewer) : await reinstatePerson(id, viewer)
+      if (typeof result === 'string') code = result
+      else {
+        code = result.code
+        await logAdminAction({
+          actor: locals.member!.email,
+          action: 'position',
+          email: result.email,
+          position: action === 'retire' ? 'alumni' : 'member',
+        })
+      }
     } else if (action === 'delete' && id) {
       code = await deletePerson(id, viewer)
     } else if (action === 'entry' && id) {
