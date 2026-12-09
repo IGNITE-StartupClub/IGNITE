@@ -39,6 +39,10 @@ export const pageMeta = {
     description: 'Wähle Wissens-Pakete von der Idee über Gründung und Wachstum bis zu Finanzierung, Pitch und Netzwerk. Wir schicken sie dir kostenlos per Mail.',
   },
   notFound: { title: '404', description: 'Seite nicht gefunden' },
+  links: {
+    title: 'Links',
+    description: 'Alle Wege zu IGNITE: mitmachen, Events, WhatsApp-Community, Instagram, LinkedIn und E-Mail.',
+  },
 }
 
 // Small strings shared by several components.
@@ -411,6 +415,24 @@ export const communityForm = {
   success: 'Danke! Wir haben dir den Einladungslink per E-Mail geschickt. Schau auch in deinen Spam-Ordner.',
   pending: 'Wir haben dir den Link bereits geschickt. Bitte prüfe dein Postfach, auch den Spam-Ordner.',
   error: 'Da ging etwas schief. Bitte versuch es später erneut.',
+}
+
+// Link page behind the QR code on the business cards (/links, /en/links). The path is printed, so it must not change.
+// A new platform (TikTok) is one entry in footer.socialLinks and its name in socialPlatforms.
+export const linksPage = {
+  tagline: 'Startup Club an der Leuphana Universität Lüneburg',
+  listLabel: 'Links',
+  socialLabel: 'Social Media',
+  // Platforms from footer.socialLinks, shown as round buttons below the name in socialLinks order.
+  socialPlatforms: ['Instagram', 'LinkedIn'],
+  // The first row is the filled one.
+  rows: [
+    { label: 'Mitmachen', detail: 'Werde Teil des Teams', url: '/mitmachen', icon: 'ion:rocket-outline' },
+    { label: 'E-Mail schreiben', detail: globalConfig.contactEmail, url: `mailto:${globalConfig.contactEmail}`, icon: 'ion:mail-outline' },
+    { label: 'Events', detail: 'Workshops, Austausch und Hackathons', url: '/events/', icon: 'ion:calendar-outline' },
+    { label: 'WhatsApp-Community', detail: 'Neuigkeiten und Einladungen', url: '/subscribe', icon: 'ion:logo-whatsapp' },
+    { label: 'Website', detail: 'ignite-startupclub.de', url: navigation.homeUrl, icon: 'ion:globe-outline' },
+  ],
 }
 
 // Members area behind the password login (/mitglieder). `login.card` goes to the MemberLoginCard island,

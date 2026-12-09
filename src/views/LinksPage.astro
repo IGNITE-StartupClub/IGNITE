@@ -1,0 +1,322 @@
+---
+/**
+ * Link page behind the QR code on the business cards, rendered by pages/links.astro and pages/en/links.astro.
+ * A page of its own without header and footer (`DefaultLayout bare`), laid out for a phone right after a scan:
+ * drifting brand colour fields behind glass, the IGNITE mark as profile picture, the social platforms as round
+ * buttons, then one row per link with the first (Mitmachen) filled. Legal links stay at the bottom, because the site
+ * footer that usually carries the Impressum is left out.
+ * Data source: linksPage, footer, navigation, pageMeta via getCopy().
+ */
+import { Icon } from 'astro-icon/components'
+import DefaultLayout from '../layouts/DefaultLayout.astro'
+import Logo from '../components/Logo.astro'
+import LanguageToggle from '../components/ui/LanguageToggle.astro'
+import ThemeToggle from '../components/ui/ThemeToggle.astro'
+import { getCopy } from '../data/copy'
+import { resolveLocale, switchLocalePath } from '../lib/i18n'
+
+const locale = resolveLocale(Astro.currentLocale)
+const { linksPage, footer, navigation, pageMeta } = getCopy(locale)
+
+const social = footer.socialLinks.filter((link) => linksPage.socialPlatforms.includes(link.platform))
+const missing = linksPage.socialPlatforms.filter((platform) => !social.some((link) => link.platform === platform))
+if (missing.length > 0) throw new Error(`linksPage.socialPlatforms names platforms without footer.socialLinks entry: ${missing.join(', ')}`)
+---
+
+<DefaultLayout title={pageMeta.links.title} description={pageMeta.links.description} bare>
+  <div class="links-backdrop" aria-hidden="true">
+    <span class="links-blob links-blob-1"></span>
+    <span class="links-blob links-blob-2"></span>
+    <span class="links-blob links-blob-3"></span>
+  </div>
+
+  <div class="links-page relative mx-auto flex min-h-dvh w-full max-w-md flex-col px-gutter pb-8 pt-3">
+    <div class="flex justify-end">
+      <div class="links-glass flex rounded-button p-0.5">
+        <LanguageToggle href={switchLocalePath(Astro.url.pathname, locale === 'de' ? 'en' : 'de')} />
+        <ThemeToggle />
+      </div>
+    </div>
+
+    <header class="mt-2 flex flex-col items-center text-center">
+      <span class="links-avatar" aria-hidden="true"><Logo color="#ffffff" markOnly /></span>
+      <h1 class="mt-6 font-display text-xl font-semibold tracking-display">{navigation.logoText}</h1>
+      <p class="mt-1 text-balance text-sm text-fg-muted">{linksPage.tagline}</p>
+      <ul class="m-0 mt-5 flex list-none gap-3 p-0" aria-label={linksPage.socialLabel}>
+        {
+          social.map((link) => (
+            <li>
+              <a href={link.url} class="links-glass links-social" aria-label={link.platform}>
+                <Icon name={link.icon} aria-hidden="true" />
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </header>
+
+    <nav aria-label={linksPage.listLabel} class="mt-8">
+      <ul class="m-0 flex list-none flex-col gap-3 p-0">
+        {
+          linksPage.rows.map((row, index) => (
+            <li class="links-enter" style={`--index: ${index}`}>
+              <a href={row.url} class:list={['links-row', index === 0 ? 'links-row-primary' : 'links-glass']}>
+                <span class="links-row-tile">
+                  <Icon name={row.icon} aria-hidden="true" />
+                </span>
+                <span class="flex min-w-0 flex-col">
+                  <span class="font-semibold">{row.label}</span>
+                  {/* A break chance after the @ wraps the address there on narrow phones, not inside a word. */}
+                  <span class="links-row-detail">{row.detail.split('@').map((part, i) => (i === 0 ? part : <>@<wbr />{part}</>))}</span>
+                </span>
+                <Icon name="ion:chevron-forward" class="links-row-arrow" aria-hidden="true" />
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+
+    <ul class="m-0 mt-auto flex list-none flex-wrap justify-center gap-x-5 p-0 pt-10 text-caption">
+      {
+        footer.legalLinks.map((link) => (
+          <li>
+            <a href={link.url} class="text-fg-muted no-underline hover:text-fg">
+              {link.label}
+            </a>
+          </li>
+        ))
+      }
+    </ul>
+  </div>
+</DefaultLayout>
+
+<style>
+  .links-page {
+    --glass-bg: color-mix(in srgb, var(--color-card) 50%, transparent);
+    --glass-border: color-mix(in srgb, var(--color-fg) 12%, transparent);
+    --glass-border-hover: color-mix(in srgb, var(--color-fg) 26%, transparent);
+    --glass-shine: color-mix(in srgb, #ffffff 10%, transparent);
+    --glass-shadow: 0 8px 32px rgb(0 0 0 / 0.25);
+  }
+  :global([data-theme='light']) .links-page {
+    --glass-bg: color-mix(in srgb, #ffffff 55%, transparent);
+    --glass-border: color-mix(in srgb, #ffffff 85%, transparent);
+    --glass-border-hover: #ffffff;
+    --glass-shine: #ffffff;
+    --glass-shadow: 0 8px 28px rgb(49 23 99 / 0.1);
+  }
+
+  /* Brand colour fields behind the glass. Radial gradients instead of a blur filter, and only transform animates,
+     so phones keep scrolling smoothly. */
+  .links-backdrop {
+    --blob-strength: 70%;
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  :global([data-theme='light']) .links-backdrop {
+    --blob-strength: 38%;
+  }
+  .links-blob {
+    position: absolute;
+    width: 90vmax;
+    height: 90vmax;
+    border-radius: 50%;
+    background: radial-gradient(circle, color-mix(in srgb, var(--blob) var(--blob-strength), transparent) 0%, transparent 62%);
+  }
+  .links-blob-1 {
+    --blob: #5227ff;
+    top: -45vmax;
+    left: -40vmax;
+  }
+  .links-blob-2 {
+    --blob: #c15aa6;
+    top: 15vmax;
+    right: -50vmax;
+  }
+  .links-blob-3 {
+    --blob: #7357ff;
+    bottom: -45vmax;
+    left: -35vmax;
+  }
+
+  .links-glass {
+    background-color: var(--glass-bg);
+    backdrop-filter: blur(18px) saturate(1.6);
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    border: 1px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-shine),
+      var(--glass-shadow);
+  }
+
+  /* Echoes the IGNITE profile picture on Instagram and LinkedIn: white mark on a purple night sky, in a turning ring. */
+  .links-avatar {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 6.5rem;
+    height: 6.5rem;
+    border-radius: 999px;
+    background:
+      radial-gradient(circle at 25% 20%, color-mix(in srgb, #7357ff 75%, transparent), transparent 60%),
+      radial-gradient(circle at 80% 85%, color-mix(in srgb, #c15aa6 80%, transparent), transparent 55%),
+      #1a0d3a;
+    box-shadow: 0 16px 48px rgb(82 39 255 / 0.4);
+  }
+  .links-avatar::before {
+    content: '';
+    position: absolute;
+    inset: -5px;
+    padding: 2px;
+    border-radius: inherit;
+    background: conic-gradient(#b19eef, #ff9ffc, #5227ff, #b19eef);
+    -webkit-mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask:
+      linear-gradient(#000 0 0) content-box,
+      linear-gradient(#000 0 0);
+    mask-composite: exclude;
+  }
+  .links-avatar :global(.logo) {
+    width: 60%;
+  }
+
+  .links-social {
+    display: grid;
+    place-items: center;
+    width: 3rem;
+    height: 3rem;
+    color: var(--color-fg);
+    border-radius: 999px;
+    transition:
+      transform 0.2s var(--ease-out),
+      border-color 0.2s ease;
+  }
+  .links-social :global(svg) {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+
+  .links-row {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    min-height: 4.25rem;
+    padding: 0.625rem 1rem 0.625rem 0.625rem;
+    color: var(--color-fg);
+    text-decoration: none;
+    border-radius: 1.25rem;
+    transition:
+      transform 0.2s var(--ease-out),
+      border-color 0.2s ease,
+      box-shadow 0.2s ease;
+  }
+  .links-row-primary {
+    color: #ffffff;
+    background: linear-gradient(135deg, #5227ff 0%, #7a3cf0 50%, #c15aa6 100%);
+    border: 1px solid rgb(255 255 255 / 0.2);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.25),
+      0 12px 32px rgb(82 39 255 / 0.35);
+  }
+  .links-row-tile {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    background-color: color-mix(in srgb, var(--color-fg) 8%, transparent);
+    border-radius: 0.875rem;
+  }
+  .links-row-primary .links-row-tile {
+    background-color: rgb(255 255 255 / 0.18);
+  }
+  .links-row-tile :global(svg) {
+    width: 1.375rem;
+    height: 1.375rem;
+  }
+  .links-row-detail {
+    font-size: var(--text-caption);
+    color: var(--color-fg-muted);
+    overflow-wrap: anywhere;
+  }
+  .links-row-primary .links-row-detail {
+    color: rgb(255 255 255 / 0.85);
+  }
+  .links-row :global(.links-row-arrow) {
+    flex: none;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin-left: auto;
+    opacity: 0.6;
+    transition:
+      transform 0.2s var(--ease-out),
+      opacity 0.2s ease;
+  }
+
+  @media (hover: hover) {
+    .links-social:hover {
+      color: var(--color-fg);
+      border-color: var(--glass-border-hover);
+      transform: translateY(-2px);
+    }
+    .links-row:hover {
+      color: var(--color-fg);
+      border-color: var(--glass-border-hover);
+      transform: translateY(-2px);
+    }
+    .links-row-primary:hover {
+      color: #ffffff;
+      border-color: rgb(255 255 255 / 0.35);
+      box-shadow:
+        inset 0 1px 0 rgb(255 255 255 / 0.3),
+        0 16px 40px rgb(82 39 255 / 0.45);
+    }
+    .links-row:hover :global(.links-row-arrow) {
+      opacity: 1;
+      transform: translateX(2px);
+    }
+  }
+  .links-row:active {
+    transform: scale(0.985);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .links-blob-1 {
+      animation: links-drift 26s ease-in-out infinite alternate;
+    }
+    .links-blob-2 {
+      animation: links-drift 32s ease-in-out -8s infinite alternate-reverse;
+    }
+    .links-blob-3 {
+      animation: links-drift 38s ease-in-out -16s infinite alternate;
+    }
+    .links-avatar::before {
+      animation: links-spin 10s linear infinite;
+    }
+    .links-enter {
+      animation: links-rise 0.5s var(--ease-out) calc(0.1s + var(--index) * 0.06s) both;
+    }
+  }
+  @keyframes links-drift {
+    to {
+      transform: translate3d(10vmax, 8vmax, 0) scale(1.15);
+    }
+  }
+  @keyframes links-spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @keyframes links-rise {
+    from {
+      opacity: 0;
+      transform: translateY(12px);
+    }
+  }
+</style>

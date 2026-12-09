@@ -38,6 +38,10 @@ export const pageMeta = {
     description: 'Pick knowledge packages from idea to founding and growth, plus funding, pitching and networking. We email them to you for free.',
   },
   notFound: { title: '404', description: 'Page not found' },
+  links: {
+    title: 'Links',
+    description: 'Every way to reach IGNITE: join us, events, WhatsApp community, Instagram, LinkedIn and email.',
+  },
 }
 
 // Small strings shared by several components.
@@ -411,6 +415,20 @@ export const communityForm = {
   success: 'Thanks! We have emailed you the invitation link. Check your spam folder too.',
   pending: 'We have already sent you the link. Please check your inbox, including your spam folder.',
   error: 'Something went wrong. Please try again later.',
+}
+
+export const linksPage = {
+  tagline: 'Startup club at Leuphana University Lüneburg',
+  listLabel: 'Links',
+  socialLabel: 'Social media',
+  socialPlatforms: ['Instagram', 'LinkedIn'],
+  rows: [
+    { label: 'Join us', detail: 'Become part of the team', url: '/en/join', icon: 'ion:rocket-outline' },
+    { label: 'Send an email', detail: globalConfig.contactEmail, url: `mailto:${globalConfig.contactEmail}`, icon: 'ion:mail-outline' },
+    { label: 'Events', detail: 'Workshops, networking and hackathons', url: '/en/events/', icon: 'ion:calendar-outline' },
+    { label: 'WhatsApp community', detail: 'News and invitations', url: '/en/subscribe', icon: 'ion:logo-whatsapp' },
+    { label: 'Website', detail: 'ignite-startupclub.de', url: navigation.homeUrl, icon: 'ion:globe-outline' },
+  ],
 }
 
 // Members area behind the password login (/en/members). `login.card` goes to the MemberLoginCard island,
