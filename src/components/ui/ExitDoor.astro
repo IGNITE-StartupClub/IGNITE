@@ -1,7 +1,7 @@
 ---
 /**
  * Door icon that leads from the members area back to the public website. Two placements, only one is visible:
- * "corner" is a round glass button of its own at the top right of the window, outside the pill (from 92rem on, where
+ * "corner" is a round glass button of its own at the top right of the window, outside the pill (from 102rem on, where
  * the pill leaves room beside it; it must be a child of the header, not of .pill, because the pill's backdrop-filter
  * would turn position: absolute into the pill's own box); "pill" sits inside the pill below that width.
  * The door is closed at rest. On hover or keyboard focus it swings open and a rocket flies out of it. Touch screens
@@ -89,12 +89,15 @@ const { href, label, placement = 'pill' } = Astro.props
     width: 3.25rem;
     height: 3.25rem;
   }
-  @media (min-width: 92rem) {
+  /* The corner needs room beside the pill, which is --container-wide (90rem) on members area pages: on each side
+     0.75rem header padding, 3.75rem door and a 1.5rem gap, so 90 + 2 × 6 = 102rem. Narrower windows (14" laptops,
+     zoomed-in browsers) put the door on top of the profile photo. Change this when the pill or the door grows. */
+  @media (min-width: 102rem) {
     .exit-door[data-placement='pill'] {
       display: none;
     }
   }
-  @media (max-width: 91.99rem) {
+  @media (max-width: 101.99rem) {
     .exit-door[data-placement='corner'] {
       display: none;
     }
