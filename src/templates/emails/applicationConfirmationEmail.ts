@@ -4,7 +4,7 @@
 
 import { escapeHtml } from './escapeHtml';
 import { WHATSAPP_INVITE_URL } from './links';
-import { button, renderMemberEmail, signOff, steps, text, type Signer } from './memberLayout';
+import { button, renderMemberEmail, signOff, text, type Signer } from './memberLayout';
 
 // The HR teamleads run the introductory conversations, so applicants see who will contact them. The photo ids are
 // their uploads in member_photos (as of 2026-12-08); a later upload keeps these ids working (formerIds).
@@ -20,16 +20,11 @@ export function getApplicationConfirmationSubject(): string {
 export function getApplicationConfirmationEmailHTML(name: string): string {
   return renderMemberEmail({
     title: 'Danke für deine Bewerbung',
-    preheader: 'Deine Bewerbung ist angekommen. So geht es weiter.',
+    preheader: 'Deine Bewerbung ist angekommen. Wir melden uns bald.',
     section: 'Bewerbung',
     contentHtml: [
       text(`Hallo${name ? ` ${escapeHtml(name)}` : ''},`),
-      text('schön, dass du bei IGNITE mitmachen willst. Deine Bewerbung ist bei uns angekommen. So geht es weiter:'),
-      steps([
-        'Wir sehen uns deine Bewerbung an und melden uns so schnell wie möglich bei dir.',
-        'In einem kurzen Kennenlerngespräch finden wir gemeinsam das Team, das zu dir passt.',
-        'Dort setzt du ein erstes Einstiegsprojekt um und bist damit offiziell Teil von IGNITE.',
-      ]),
+      text('schön, dass du bei IGNITE mitmachen willst. Deine Bewerbung ist bei uns angekommen, und wir melden uns so schnell wie möglich bei dir.'),
       text('Bis dahin kannst du schon unserer WhatsApp-Community beitreten. Dort erfährst du von Events und Neuigkeiten.'),
       button('WhatsApp-Community beitreten', WHATSAPP_INVITE_URL),
       signOff('Bis bald', SIGNERS, 'HR-Team · IGNITE Startup Club'),
