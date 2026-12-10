@@ -23,7 +23,8 @@
  * Props: copy (memberArea.tasks.workspace plus teams, team id → name, and problems of the quick add), initialState
  * ({ revision, projects, templates, members, privateTasks }), events (public events with `day`, `endDay`, `time`),
  * eventsComplete, me (member id), named (has entered a name), admin, board (the board works across teams, so it is not
- * asked for one), teamlead (sees the Team-Check), locale, today (YYYY-MM-DD, Berlin).
+ * asked for one), teamlead (sees the Team-Check), locale, today (YYYY-MM-DD, Berlin), birthdays ([{ memberId, monthDay }]
+ * of active members, MM-DD), networkPath (the Netzwerk page, whose #m-<id> opens a profile).
  * Styles: ./forms.css plus Tailwind utilities.
  */
 import React, { lazy, Suspense, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
@@ -239,7 +240,7 @@ function Tabs({ copy, view, onView }) {
   )
 }
 
-export default function TaskWorkspace({ copy, initialState, events, eventsComplete, me, named, admin, board, teamlead, locale, today, tour }) {
+export default function TaskWorkspace({ copy, initialState, events, eventsComplete, birthdays, networkPath, me, named, admin, board, teamlead, locale, today, tour }) {
   const [state, setState] = useState(initialState)
   const [touring, setTouring] = useState(tour)
   const base = useRef(initialState)
@@ -252,6 +253,15 @@ export default function TaskWorkspace({ copy, initialState, events, eventsComple
   const archiveLoad = useRef(null)
   const { projects, templates, members, privateTasks } = state
   const membersById = useMemo(() => new Map(members.map((member) => [member.id, member])), [members])
+  // The calendars show birthdays with the name from the directory and link to the Netzwerk profile.
+  const birthdayList = useMemo(
+    () =>
+      birthdays.flatMap(({ memberId, monthDay }) => {
+        const member = membersById.get(memberId)
+        return member ? [{ id: memberId, monthDay, name: member.name, href: `${networkPath}#m-${memberId}` }] : []
+      }),
+    [birthdays, membersById, networkPath],
+  )
   const myTeam = membersById.get(me)?.team ?? ''
 
   const [route, setRoute] = useState({ view: 'overview', projectId: null })
@@ -833,6 +843,7 @@ export default function TaskWorkspace({ copy, initialState, events, eventsComple
       {view === 'overview' && (
         <TaskOverview
           entries={entries}
+          birthdays={birthdayList}
           complete={eventsComplete}
           planOf={planOf}
           projects={ledOpen}
@@ -961,6 +972,7 @@ export default function TaskWorkspace({ copy, initialState, events, eventsComple
       {view === 'events' && eventLayout === 'calendar' && (
         <EventCalendar
           events={entries}
+          birthdays={birthdayList}
           planOf={planOf}
           complete={eventsComplete}
           today={today}

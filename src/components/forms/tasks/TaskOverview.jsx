@@ -2,10 +2,12 @@
  * The page the tasks module opens on. The member's own tasks come first: one field adds a task (TaskCapture), the open
  * ones stand in groups by deadline, overdue first, and the leads of a project also see its tasks nobody has taken yet
  * ("Noch zu verteilen"). Beside them the next 14 days as a list of the days with something on them (events, the Weekly,
- * the member's deadlines and those of open projects), or as the two-week calendar, remembered in this browser; then the
- * projects the member leads or works in. Teamleads see a line when their team has overdue tasks or tasks without a
- * person, which leads to the Team-Check. Phones get a fixed button that jumps to the field.
- * Props: entries (calendarEntries), complete, planOf(entry) → its project or undefined, projects (myProjects),
+ * the member's deadlines, those of open projects and the active members' birthdays, which link to the Netzwerk
+ * profile), or as the two-week calendar, remembered in this browser; then the projects the member leads or works in.
+ * Teamleads see a line when their team has overdue tasks or tasks without a person, which leads to the Team-Check.
+ * Phones get a fixed button that jumps to the field.
+ * Props: entries (calendarEntries), birthdays ([{ id, monthDay, name, href }], TaskWorkspace), complete,
+ * planOf(entry) → its project or undefined, projects (myProjects),
  * projectCount (all projects of the projects page), deadlines (projectDeadlines), mine (the member's tasks with their
  * private ones), unassigned (unassignedTasks), check (the teamlead's teamCheck with its `team`, or null), today, copy
  * (workspace copy), locale, me, members, membersById, captureId (id of the field, for the buttons that focus it),
@@ -13,7 +15,8 @@
  * onPatch(task, fields), onAdd(captured, isPrivate) → Promise, onAddOnDay(kind, day) with kind internal, task or event.
  */
 import React, { useEffect, useId, useState } from 'react'
-import { Lock, Plus } from 'lucide-react'
+import { Cake, Lock, Plus } from 'lucide-react'
+import { birthdayOn } from '../../../lib/birthdays'
 import { dueLabel } from '../../../lib/memberSearch'
 import { addDays, memberChange, progress, projectDay, sortTasks, weekStart } from '../../../lib/tasks'
 import { fill, Menu, MENU_ITEM, PRIMARY_BUTTON, TOOL_BUTTON } from '../memberUi'
@@ -41,11 +44,18 @@ const CHIP_TONE = {
   event: 'border-0 bg-brand-bright text-white',
   project: 'border border-solid border-border-strong bg-transparent text-fg',
   task: 'border-0 bg-bg-subtle text-fg',
+  birthday: 'font-medium text-accent no-underline hover:underline',
 }
 
-function CalendarDay({ day, today, active, entries, projects, tasks, copy, locale, onOpenEvent, onOpen, onOpenTask, onAdd }) {
+function CalendarDay({ day, today, active, entries, birthdays, projects, tasks, copy, locale, onOpenEvent, onOpen, onOpenTask, onAdd }) {
   const [all, setAll] = useState(false)
   const chips = [
+    ...birthdays.map((birthday) => ({
+      id: `b-${birthday.id}`,
+      title: birthday.name,
+      label: fill(copy.overview.birthdayOf, { name: birthday.name }),
+      href: birthday.href,
+    })),
     ...entries.map((entry) => ({ id: entry.id, title: entry.title, tone: CHIP_TONE.event, onClick: () => onOpenEvent(entry) })),
     ...projects.map((project) => ({ id: project.id, title: project.title, tone: CHIP_TONE.project, onClick: () => onOpen(project.id) })),
     ...tasks.map((task) => ({ id: task.id, title: task.title, tone: CHIP_TONE.task, onClick: () => onOpenTask(task) })),
@@ -102,11 +112,18 @@ function CalendarDay({ day, today, active, entries, projects, tasks, copy, local
           {dayPart(day, locale, { day: 'numeric' }).replace('.', '')}
         </span>
       </p>
-      {chips.slice(0, shown).map((chip) => (
-        <button key={chip.id} type="button" data-chip title={chip.title} className={`${CHIP} ${chip.tone}`} onClick={chip.onClick}>
-          {chip.title}
-        </button>
-      ))}
+      {chips.slice(0, shown).map((chip) =>
+        chip.href ? (
+          <a key={chip.id} href={chip.href} data-chip title={chip.label} aria-label={chip.label} className={`${CHIP} ${CHIP_TONE.birthday}`}>
+            <Cake aria-hidden="true" className="mr-1 inline h-3 w-3 align-[-1px]" />
+            {chip.title}
+          </a>
+        ) : (
+          <button key={chip.id} type="button" data-chip title={chip.title} className={`${CHIP} ${chip.tone}`} onClick={chip.onClick}>
+            {chip.title}
+          </button>
+        ),
+      )}
       {shown < chips.length && (
         <button
           type="button"
@@ -121,7 +138,7 @@ function CalendarDay({ day, today, active, entries, projects, tasks, copy, local
   )
 }
 
-function Calendar({ entries, projects, tasks, activeDay, today, copy, locale, toggle, onOpenEvent, onOpen, onOpenTask, onAdd }) {
+function Calendar({ entries, birthdays, projects, tasks, activeDay, today, copy, locale, toggle, onOpenEvent, onOpen, onOpenTask, onAdd }) {
   const text = copy.overview
   const monday = weekStart(today)
   const days = Array.from({ length: CALENDAR_DAYS }, (_, index) => addDays(monday, index))
@@ -145,6 +162,10 @@ function Calendar({ entries, projects, tasks, activeDay, today, copy, locale, to
               <span aria-hidden="true" className="h-2.5 w-2.5 rounded-sm bg-fg-subtle" />
               {text.legendDeadline}
             </span>
+            <span className="inline-flex items-center gap-1.5">
+              <Cake aria-hidden="true" className="h-3 w-3 text-accent" />
+              {text.birthday}
+            </span>
           </p>
           {toggle}
         </div>
@@ -159,6 +180,7 @@ function Calendar({ entries, projects, tasks, activeDay, today, copy, locale, to
               today={today}
               active={day === activeDay}
               entries={entries.filter((entry) => entry.day <= day && day <= entry.endDay)}
+              birthdays={birthdays.filter((birthday) => birthdayOn(birthday.monthDay, day))}
               projects={projects.filter((project) => project.due === day)}
               tasks={tasks.filter((task) => task.due === day)}
               copy={copy}
@@ -348,6 +370,20 @@ function planningText(project, text) {
 function AgendaItem({ item, planOf, copy, onStart, onOpen, onOpenEvent, onOpenTask }) {
   const text = copy.overview
   const { kind } = item
+  if (kind === 'birthday')
+    return (
+      <li className="py-1.5">
+        <a
+          href={item.birthday.href}
+          aria-label={fill(text.birthdayOf, { name: item.birthday.name })}
+          className={`${TITLE_BUTTON} flex max-w-full items-center gap-1.5 text-fg no-underline hover:underline`}
+        >
+          <Cake aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-accent" />
+          <span className="truncate">{item.birthday.name}</span>
+        </a>
+        <span className="block text-caption text-fg-muted">{text.birthday}</span>
+      </li>
+    )
   const project = kind === 'event' ? planOf(item.entry) : null
   const title = kind === 'task' ? item.task.title : kind === 'project' ? item.project.title : item.entry.title
   const time = item.entry?.time
@@ -380,12 +416,18 @@ function AgendaItem({ item, planOf, copy, onStart, onOpen, onOpenEvent, onOpenTa
   )
 }
 
-function Agenda({ entries, deadlines, tasks, planOf, complete, today, copy, locale, toggle, onStart, onOpen, onOpenEvent, onOpenTask }) {
+function Agenda({ entries, birthdays, deadlines, tasks, planOf, complete, today, copy, locale, toggle, onStart, onOpen, onOpenEvent, onOpenTask }) {
   const text = copy.overview
   const [all, setAll] = useState(false)
   const last = addDays(today, AGENDA_DAYS - 1)
-  // An event of several days that has begun stands on today.
+  const range = Array.from({ length: AGENDA_DAYS }, (_, index) => addDays(today, index))
+  // An event of several days that has begun stands on today. Birthdays come first on their day.
   const items = [
+    ...birthdays.flatMap((birthday) =>
+      range
+        .filter((day) => birthdayOn(birthday.monthDay, day))
+        .map((day) => ({ key: `b-${birthday.id}-${day}`, kind: 'birthday', day, order: '0', birthday })),
+    ),
     ...entries
       .filter((entry) => entry.endDay >= today && entry.day <= last)
       .map((entry) => ({ key: `e-${entry.id}`, kind: entry.source === 'series' ? 'series' : 'event', day: entry.day < today ? today : entry.day, order: entry.time || '00:00', entry })),
@@ -503,6 +545,7 @@ function TeamCheckLine({ check, copy, onOpen }) {
 
 export default function TaskOverview({
   entries,
+  birthdays,
   complete,
   planOf,
   projects,
@@ -562,6 +605,7 @@ export default function TaskOverview({
       {agenda === 'calendar' && (
         <Calendar
           entries={entries}
+          birthdays={birthdays}
           projects={deadlines}
           tasks={mine.filter((task) => !task.done)}
           activeDay={activeDay}
@@ -595,6 +639,7 @@ export default function TaskOverview({
           {agenda === 'list' && (
             <Agenda
               entries={entries}
+              birthdays={birthdays}
               deadlines={deadlines}
               tasks={mine}
               planOf={planOf}

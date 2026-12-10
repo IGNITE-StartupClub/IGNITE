@@ -3,8 +3,10 @@
  * The tasks module of the members area, rendered on demand by pages/mitglieder/aufgaben.astro and
  * pages/en/members/tasks.astro. Loads the events of the public calendar (taskEvents.ts), refreshes the event snapshots
  * of planning projects and hands everything to the TaskWorkspace island, which talks to /api/members/tasks and renders
- * the page's heading itself, because it changes with the view.
- * Data source: memberArea.tasks, memberArea.search and openTeams via getCopy(), projects and members via workspaceState().
+ * the page's heading itself, because it changes with the view. The calendars also show the active members' birthdays
+ * (month and day, from their Netzwerk profiles), each linking to the profile.
+ * Data source: memberArea.tasks, memberArea.search and openTeams via getCopy(), projects and members via workspaceState(),
+ * birthdays via accountBirthdays().
  */
 import DefaultLayout from '../layouts/DefaultLayout.astro'
 import Section from '../components/ui/Section.astro'
@@ -14,6 +16,7 @@ import { teamNames } from '../data/openTeams'
 import { logError } from '../lib/errorLog'
 import { resolveLocale } from '../lib/i18n'
 import { memberPagePath } from '../lib/memberAuth'
+import { accountBirthdays } from '../lib/networkStore'
 import { showsTasksTour } from '../lib/onboarding'
 import { serverTimer } from '../lib/serverTiming'
 import { berlinClock, berlinDay } from '../lib/tasks'
@@ -34,11 +37,22 @@ void loadTaskEvents('de')
   .then((german) => syncEvents(german.events, german.complete))
   .catch((err) => logError('Syncing event snapshots', err))
 const timing = serverTimer()
-const [{ events, complete }, state] = await Promise.all([
+const [{ events, complete }, state, birthdayList] = await Promise.all([
   timing.time('events', loadTaskEvents(locale)),
   // The parts of the workspace show beside its total, so a slow load names the read that held it up.
   timing.time('workspace', workspaceState(actor, { time: timing.time })),
+  // The calendars work without birthdays, so a profile that cannot be read costs them, not the whole page.
+  timing.time(
+    'birthdays',
+    accountBirthdays().catch((err) => {
+      logError('Loading birthdays', err)
+      return []
+    }),
+  ),
 ])
+// Alumni keep a login and a profile, but the calendar is the active team's, as the directory is.
+const active = new Set(state.members.map((member) => member.id))
+const birthdays = birthdayList.filter(({ memberId }) => active.has(memberId))
 Astro.response.headers.set('Server-Timing', timing.header())
 const calendar = events.map(({ startAt, endAt, ...event }) => ({
   ...event,
@@ -61,6 +75,8 @@ const now = Date.now()
       initialState={state}
       events={calendar}
       eventsComplete={complete}
+      birthdays={birthdays}
+      networkPath={memberPagePath('network', locale)}
       me={actor.id}
       named={actor.named}
       admin={actor.role === 'admin'}
