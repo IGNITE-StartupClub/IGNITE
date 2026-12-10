@@ -4,14 +4,16 @@
  * either starts the planning project of its event or opens it. A click on a title in the grid opens that event. The
  * grid also shows the deadlines of the open projects, outlined, and those of the member's own open tasks, filled like on
  * the hub, so a task added on a day shows where it was added; a selected day lists both below its events. A selected
- * day from today on offers to add a project, a task or an event.
- * Props: events (calendarEntries), deadlines (projectDeadlines), tasks (the member's open tasks with a deadline, private
+ * day from today on offers to add a project, a task or an event. The active members' birthdays show on their day in
+ * every year and link to the Netzwerk profile.
+ * Props: events (calendarEntries), birthdays ([{ id, monthDay, name, href }], TaskWorkspace), deadlines (projectDeadlines), tasks (the member's open tasks with a deadline, private
  * ones included), planOf(event) → its project or undefined, complete (false when the calendar could not be loaded),
  * today, copy (workspace copy), locale, membersById, onStart(event), onOpen(projectId), onOpenEvent(event),
  * onOpenTask(task), onAddOnDay(kind, day) with kind internal, task or event.
  */
 import React, { useState } from 'react'
-import { ChevronLeft, ChevronRight, MapPin, Plus } from 'lucide-react'
+import { Cake, ChevronLeft, ChevronRight, MapPin, Plus } from 'lucide-react'
+import { birthdayOn } from '../../../lib/birthdays'
 import { addDays, isEvent, progress, projectAssignees } from '../../../lib/tasks'
 import { fill, PRIMARY_BUTTON, TOOL_BUTTON } from '../memberUi'
 import { AvatarStack, eventDayLabel, ICON_BUTTON, LeadLine, longDay, ProgressBar, Segmented, SURFACE } from './taskUi'
@@ -88,6 +90,7 @@ function EventCard({ event, project, copy, locale, membersById, onStart, onOpen 
 
 export default function EventCalendar({
   events,
+  birthdays,
   deadlines,
   tasks,
   planOf,
@@ -121,6 +124,9 @@ export default function EventCalendar({
         )
   const selectedProjects = selected ? deadlines.filter((project) => project.due === selected) : []
   const selectedTasks = selected ? (tasksByDay.get(selected) ?? []) : []
+  const birthdaysOn = (day) => birthdays.filter((birthday) => birthdayOn(birthday.monthDay, day))
+  const selectedBirthdays = selected ? birthdaysOn(selected) : []
+  const birthdayLabel = (birthday) => fill(copy.overview.birthdayOf, { name: birthday.name })
   const listed = selected ? (byDay.get(selected) ?? []) : events.filter((event) => isEvent(event) && event.day >= today).slice(0, UPCOMING_MAX)
 
   return (
@@ -162,7 +168,9 @@ export default function EventCalendar({
               const dayEvents = byDay.get(day) ?? []
               const dayProjects = deadlines.filter((project) => project.due === day)
               const dayTasks = tasksByDay.get(day) ?? []
+              const dayBirthdays = birthdaysOn(day)
               const dayItems = [...dayEvents, ...dayProjects, ...dayTasks]
+              const dayLabels = [...dayBirthdays.map(birthdayLabel), ...dayItems.map((item) => item.title)]
               const outside = mode === 'month' && day.slice(0, 7) !== monthStart(cursor).slice(0, 7)
               const isToday = day === today
               const isSelected = day === selected
@@ -177,7 +185,7 @@ export default function EventCalendar({
                   <button
                     type="button"
                     aria-pressed={isSelected}
-                    aria-label={`${longDay(day, locale)}${dayItems.length ? `: ${dayItems.map((item) => item.title).join(', ')}` : ''}`}
+                    aria-label={`${longDay(day, locale)}${dayLabels.length ? `: ${dayLabels.join(', ')}` : ''}`}
                     onClick={() => setSelected(isSelected ? null : day)}
                     className="absolute inset-0 rounded-md border-0 bg-transparent p-0"
                   />
@@ -188,10 +196,11 @@ export default function EventCalendar({
                   >
                     {Number(day.slice(8))}
                   </span>
-                  {dayItems.length > 0 && (
+                  {dayLabels.length > 0 && (
                     <>
                       {/* Phones only get dots: titles do not fit into a seventh of the screen. */}
-                      <span className={`pointer-events-none relative flex justify-center gap-0.5 ${mode === 'week' ? 'hidden' : 'sm:hidden'}`}>
+                      <span className={`pointer-events-none relative flex items-center justify-center gap-0.5 ${mode === 'week' ? 'hidden' : 'sm:hidden'}`}>
+                        {dayBirthdays.length > 0 && <Cake aria-hidden="true" className="h-2.5 w-2.5 text-accent" />}
                         {dayEvents.map((event) => (
                           <span
                             key={event.id}
@@ -206,6 +215,18 @@ export default function EventCalendar({
                         ))}
                       </span>
                       <span className={`relative flex-col gap-0.5 ${mode === 'week' ? 'flex' : 'hidden sm:flex'}`}>
+                        {dayBirthdays.map((birthday) => (
+                          <a
+                            key={birthday.id}
+                            href={birthday.href}
+                            title={birthdayLabel(birthday)}
+                            aria-label={birthdayLabel(birthday)}
+                            className="block w-full truncate px-1 py-0.5 text-2xs font-medium leading-tight text-accent no-underline hover:underline"
+                          >
+                            <Cake aria-hidden="true" className="mr-0.5 inline h-2.5 w-2.5 align-[-1px]" />
+                            {birthday.name}
+                          </a>
+                        ))}
                         {dayEvents.map((event) => (
                           <button
                             key={event.id}
@@ -267,6 +288,10 @@ export default function EventCalendar({
               <span aria-hidden="true" className="h-2 w-2 rounded-full bg-fg-subtle" />
               {copy.overview.legendDeadline}
             </span>
+            <span className="inline-flex items-center gap-1">
+              <Cake aria-hidden="true" className="h-3 w-3 text-accent" />
+              {copy.overview.birthday}
+            </span>
           </p>
         </div>
 
@@ -294,9 +319,22 @@ export default function EventCalendar({
                 onOpen={onOpen}
               />
             ))}
-            {!listed.length && !selectedProjects.length && !selectedTasks.length && (
+            {!listed.length && !selectedProjects.length && !selectedTasks.length && !selectedBirthdays.length && (
               <p className="text-sm text-fg-muted">{selected ? text.noEvents : text.noUpcoming}</p>
             )}
+            {selectedBirthdays.map((birthday) => (
+              <a
+                key={birthday.id}
+                href={birthday.href}
+                className="rounded-lg border border-solid border-border bg-transparent p-3 text-fg no-underline hover:bg-bg-subtle"
+              >
+                <span className="flex items-center gap-1 text-xs text-accent">
+                  <Cake aria-hidden="true" className="h-3 w-3" />
+                  {copy.overview.birthday}
+                </span>
+                <span className="block text-sm font-medium">{birthday.name}</span>
+              </a>
+            ))}
             {selectedProjects.map((project) => (
               <button
                 key={project.id}

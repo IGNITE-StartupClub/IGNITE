@@ -14,6 +14,7 @@
  */
 import { randomUUID } from 'node:crypto'
 import { ObjectId } from 'mongodb'
+import { monthDayOf } from './birthdays'
 import { berlinDay } from './contacts'
 import { emailFingerprint, fieldKeys, open, seal, type FieldKeys } from './fieldCrypto'
 import { listRevision, revisionOf } from './liveUpdates'
@@ -450,6 +451,23 @@ export async function networkRevision(): Promise<string> {
 }
 
 /** Everything the Netzwerk page shows, cut to what this viewer may see, and its revision. */
+/**
+ * Month and day (MM-DD) of every birthday on the profile of a login, for the calendars of the tasks module
+ * (MemberTasksPage keeps the active members of its directory). The year never leaves the Netzwerk. Every signed-in
+ * member sees birthdays anyway (decided 2026-12-09).
+ */
+export async function accountBirthdays(): Promise<{ memberId: string; monthDay: string }[]> {
+  const { people } = await collections()
+  const docs = await people
+    .find({ _id: { $regex: /^m-/ }, birthday: { $exists: true } }, { projection: { _id: 1, birthday: 1 } })
+    .toArray()
+  return docs.flatMap((doc) => {
+    const memberId = memberIdOf(doc._id)
+    const monthDay = monthDayOf(unlock(doc.birthday, doc._id, 'birthday'))
+    return memberId && monthDay ? [{ memberId, monthDay }] : []
+  })
+}
+
 export async function networkState(viewer: Viewer) {
   const { people, orgs, tags, members, photos, events } = await collections()
   const [docs, orgDocs, tagDocs, accounts, photoList, eventDocs] = await Promise.all([

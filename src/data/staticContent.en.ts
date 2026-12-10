@@ -876,6 +876,9 @@ export const memberArea = {
         legendEvent: 'Event',
         legendDeadline: 'Your deadline',
         legendProject: 'Project deadline',
+        birthday: 'Birthday',
+        // {name} is replaced.
+        birthdayOf: 'Birthday: {name}',
         moreOnDay: '+{count}',
         showDay: 'Show everything on {date}',
         mine: 'My tasks',
@@ -1917,7 +1920,7 @@ export const memberArea = {
         openForHint: 'Only pick a topic if you can really help with it. Others find you through the “Can help with” filter.',
         openForHintOther: 'Only pick a topic if the person can really help with it. Others find them through the “Can help with” filter.',
         birthday: 'Birthday',
-        birthdayHintOwn: 'Required. All signed-in members see your birthday.',
+        birthdayHintOwn: 'Required. All signed-in members see your birthday, in the calendar under Tasks without the year.',
         birthdayHint: 'All signed-in members see the birthday.',
         birthdayHintAlumni: 'Optional. All signed-in members see the birthday.',
         seeking: 'Looking for',

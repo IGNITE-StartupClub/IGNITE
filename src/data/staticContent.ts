@@ -881,6 +881,9 @@ export const memberArea = {
         legendEvent: 'Event',
         legendDeadline: 'Deine Deadline',
         legendProject: 'Projekt-Deadline',
+        birthday: 'Geburtstag',
+        // {name} is replaced.
+        birthdayOf: 'Geburtstag: {name}',
         moreOnDay: '+{count}',
         showDay: 'Alle Einträge am {date} zeigen',
         mine: 'Meine Aufgaben',
@@ -1924,7 +1927,7 @@ export const memberArea = {
         openForHint: 'Nur auswählen, wenn du bei diesen Themen wirklich weiterhelfen kannst. Andere finden dich darüber im Filter „Ansprechbar für“.',
         openForHintOther: 'Nur auswählen, wenn die Person bei diesen Themen wirklich weiterhelfen kann. Andere finden sie darüber im Filter „Ansprechbar für“.',
         birthday: 'Geburtstag',
-        birthdayHintOwn: 'Pflichtfeld. Alle angemeldeten Mitglieder sehen deinen Geburtstag.',
+        birthdayHintOwn: 'Pflichtfeld. Alle angemeldeten Mitglieder sehen deinen Geburtstag, im Kalender unter Aufgaben ohne Jahr.',
         birthdayHint: 'Alle angemeldeten Mitglieder sehen den Geburtstag.',
         birthdayHintAlumni: 'Freiwillig. Alle angemeldeten Mitglieder sehen den Geburtstag.',
         seeking: 'Ich suche',
