@@ -36,6 +36,7 @@ import {
 import { CONNECTION_HASHES, INITIAL_ADMIN_HASHES, OWNER_HASHES } from './initialAdmins'
 import { SETTING_DEFAULTS } from './settings'
 import { formerPhotoIds, photoPath, type SavedSignature } from './emailSignature'
+import type { WelcomeStep } from './memberHome'
 import { MARK_FIELDS, onboardingMarks, type OnboardingDates, type OnboardingMark, type OnboardingState } from './onboarding'
 import { nameFromEmail, type TeamChoice, type TeamId } from './tasks'
 
@@ -63,6 +64,7 @@ export interface Member {
   /** Set by an admin, 'member' without one. The board works across all teams and has no `team`. */
   position?: MemberPosition
   /** When the member first saw or did each step of the onboarding (onboarding.ts); a missing field has not happened. */
+  completedSteps?: WelcomeStep[]
   onboarding?: OnboardingDates
 }
 
@@ -401,6 +403,12 @@ export async function savePosition(email: string, position: MemberPosition): Pro
   await members.updateOne({ email }, position === 'board' ? { $set: { position }, $unset: { team: '' } } : { $set: { position } })
 }
 
+export async function saveWelcomeStep(email: string, step: WelcomeStep, done: boolean): Promise<void> {
+  const { members } = await collections()
+  const result = await members.updateOne({ email }, done ? { $addToSet: { completedSteps: step } } : { $pull: { completedSteps: step } })
+  if (!result.matchedCount) throw new Error('Member no longer exists')
+}
+
 /** Stores when an onboarding mark first happened; a later call keeps that first time. */
 export async function saveOnboardingMark(email: string, mark: OnboardingMark): Promise<void> {
   const { members } = await collections()
@@ -608,7 +616,7 @@ export async function createSession(email: string): Promise<string> {
 }
 
 /** What every members area page knows of the signed-in member, from the one query of findSession. */
-export interface SessionMember extends Pick<Member, 'email' | 'firstName' | 'lastName' | 'team' | 'signature'> {
+export interface SessionMember extends Pick<Member, 'email' | 'firstName' | 'lastName' | 'team' | 'signature' | 'completedSteps'> {
   /** Hex id of the `members` document. */
   id: string
   role: MemberRole
@@ -684,6 +692,7 @@ export async function findSession(token: string): Promise<SessionMember | null> 
             signature: 1,
             errorMails: 1,
             onboarding: 1,
+            completedSteps: 1,
             lastSeenAt: 1,
           },
         },
@@ -704,6 +713,7 @@ export async function findSession(token: string): Promise<SessionMember | null> 
     lastName: member.lastName,
     team: member.team,
     signature: member.signature,
+    completedSteps: member.completedSteps,
     photoId: session.photo[0]?._id ?? null,
     mayConnect: connects,
     errorMails: member.role === 'admin' && member.errorMails === true,

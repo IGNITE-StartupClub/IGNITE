@@ -21,7 +21,7 @@ import { teamNames } from '../data/openTeams'
 import { photoPath } from '../lib/emailSignature'
 import { resolveLocale } from '../lib/i18n'
 import { memberHomePath, memberPagePath } from '../lib/memberAuth'
-import { dayDate, dayLabel, nextEvent, openTasks, showsTeamChoice, splitName, unassignedCount } from '../lib/memberHome'
+import { welcomeSteps, dayDate, dayLabel, nextEvent, openTasks, showsTeamChoice, splitName, unassignedCount } from '../lib/memberHome'
 import { displayName } from '../lib/members'
 import { CRM_TEAMS } from '../lib/network'
 import { withOwnEvents } from '../lib/ownEvents'
@@ -79,6 +79,20 @@ const event = upcoming &&
   }
 
 const tasksUrl = memberPagePath('tasks', locale)
+const networkUrl = memberPagePath('network', locale)
+const destinations = {
+  team: networkUrl + '?gruppe=member&ansicht=team',
+  profile: networkUrl + '#profil',
+  signature: memberPagePath('signature', locale),
+  events: tasksUrl + '?ansicht=kalender',
+  connections: memberPagePath('connections', locale),
+  storage: memberPagePath('storage', locale),
+}
+const steps = tasks.length ? [] : welcomeSteps(member.mayConnect).map((id) => ({
+  id,
+  url: destinations[id],
+  done: member.completedSteps?.includes(id) ?? false,
+}))
 ---
 
 <DefaultLayout title={memberArea.pageTitle} noindex>
@@ -116,13 +130,14 @@ const tasksUrl = memberPagePath('tasks', locale)
               : { name: home.dashboard.board, icon: BOARD_ICON }
           }
           tasks={tasks}
+          steps={steps}
           unassigned={unassignedCount(projects, actor.id)}
           today={today}
           event={event}
           eventsComplete={complete}
           links={{
             team: board ? '' : `${homeUrl}?team`,
-            mine: `${tasksUrl}?ansicht=meine`,
+            mine: `${tasksUrl}?ansicht=offen`,
             week: `${tasksUrl}?ansicht=woche`,
             overdue: `${tasksUrl}?ansicht=ueberfaellig`,
             tasks: `${tasksUrl}?ansicht=aufgaben`,
