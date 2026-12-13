@@ -55,6 +55,7 @@ import {
   unassignedTasks,
   withArchive,
 } from '../../lib/tasks'
+import { HOME_FILTERS, filterHomeTasks, isHomeFilter } from '../../lib/memberHome'
 import { Chip, fill, Menu, MENU_ITEM, PRIMARY_BUTTON, SearchField, TOOL_BUTTON } from './memberUi'
 import { fetchNews, useLiveRefresh } from './useLiveRefresh'
 import EventCalendar from './tasks/EventCalendar'
@@ -113,11 +114,12 @@ const TEAM_LATER_KEY = 'ignite-team-later'
 const LINKED_VIEWS = {
   aufgaben: { view: 'tasks' },
   meine: { view: 'tasks', filter: MINE },
+  offen: { view: 'tasks', filter: 'open' },
   projekte: { view: 'projects' },
   events: { view: 'events' },
   kalender: { view: 'events', eventLayout: 'calendar' },
-  ueberfaellig: { view: 'tasks', filter: MINE, layout: 'list', scroll: 'tasks-overdue' },
-  woche: { view: 'tasks', filter: MINE, layout: 'list', scroll: 'tasks-week' },
+  ueberfaellig: { view: 'tasks', filter: 'overdue', layout: 'list' },
+  woche: { view: 'tasks', filter: 'week', layout: 'list' },
   verteilen: { view: 'overview', scroll: 'my-unassigned' },
 }
 const TABS = ['overview', 'tasks', 'projects', 'events']
@@ -267,7 +269,9 @@ export default function TaskWorkspace({ copy, initialState, events, eventsComple
   const [route, setRoute] = useState({ view: 'overview', projectId: null })
   const [layout, setLayout] = useState('board')
   const [eventLayout, setEventLayout] = useState('cards')
-  const [taskFilter, setTaskFilter] = useState(MINE)
+  const [selection, setTaskFilter] = useState(MINE)
+  const personal = isHomeFilter(selection)
+  const taskFilter = personal ? MINE : selection
   const [projectFilter, setProjectFilter] = useState(ALL_TEAMS)
   const [archived, setArchived] = useState(false)
   const [archive, setArchive] = useState('none') // none, loading, loaded or failed
@@ -605,7 +609,11 @@ export default function TaskWorkspace({ copy, initialState, events, eventsComple
   // computes its own.
   const taskScope = useMemo(() => filterScope(taskFilter, myTeam, searchQuery), [taskFilter, myTeam, searchQuery])
   const withPrivate = (scoped) => [...scopedTasks(projects, scoped, me, today), ...scopedPrivateTasks(privateTasks, scoped, me, today)]
-  const tasks = useMemo(() => (view === 'tasks' ? withPrivate(taskScope) : []), [view, projects, privateTasks, taskScope, me, today])
+  const tasks = useMemo(() => {
+    if (view !== 'tasks') return []
+    const scoped = withPrivate(taskScope)
+    return isHomeFilter(selection) ? filterHomeTasks(scoped, selection) : scoped
+  }, [view, projects, privateTasks, taskScope, me, today, selection])
   const mine = useMemo(() => (view === 'overview' ? withPrivate(filterScope(MINE, myTeam, '')) : []), [view, projects, privateTasks, myTeam, me, today])
   const unassigned = useMemo(() => (view === 'overview' ? unassignedTasks(projects, me, today) : []), [view, projects, me, today])
   // Teamleads see their team's check on the overview and may look at any team's on its page.
@@ -689,7 +697,7 @@ export default function TaskWorkspace({ copy, initialState, events, eventsComple
   const taskProps = {
     tasks,
     filter: taskFilter,
-    searching: !!searchQuery.trim(),
+    searching: personal || !!searchQuery.trim(),
     copy,
     locale,
     today,
@@ -781,7 +789,7 @@ export default function TaskWorkspace({ copy, initialState, events, eventsComple
           view === 'overview'
             ? dayPart(today, locale, { weekday: 'long', day: 'numeric', month: 'long' })
             : view === 'tasks'
-              ? `${filterName(taskFilter)} · ${fill(copy.overview.openCount, { count: tasks.filter((task) => !task.done).length })}`
+              ? `${personal ? copy.filter.mine + ' · ' + copy.figures[selection] : filterName(taskFilter)} · ${fill(copy.overview.openCount, { count: tasks.filter((task) => !task.done).length })}`
               : null
         }
         back={view === 'teamcheck' ? copy.tabs.overview : null}
@@ -881,12 +889,13 @@ export default function TaskWorkspace({ copy, initialState, events, eventsComple
           <span className="text-sm text-fg-muted">{copy.filter.show}</span>
           {[
             { value: MINE, label: copy.filter.chips.mine },
+            ...HOME_FILTERS.map((value) => ({ value, label: copy.figures[value] })),
             ...(myTeam ? [{ value: myTeam, label: copy.filter.chips.myTeam }] : []),
             { value: ALL_TEAMS, label: copy.filter.chips.all },
             { value: UNASSIGNED, label: copy.filter.chips.unassigned },
             { value: NO_TEAM, label: copy.filter.chips.noTeam },
           ].map((option) => (
-            <Chip key={option.value} pressed={taskFilter === option.value} onClick={() => setTaskFilter(option.value)}>
+            <Chip key={option.value} pressed={selection === option.value} onClick={() => setTaskFilter(option.value)}>
               {option.label}
             </Chip>
           ))}

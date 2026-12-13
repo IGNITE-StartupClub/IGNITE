@@ -3,7 +3,8 @@ export const prerender = false
 import type { APIRoute } from 'astro'
 import { isJsonRequest } from '../../../lib/memberAuth'
 import { reply } from '../../../lib/memberSession'
-import { saveOnboardingMark } from '../../../lib/members'
+import { parseStep } from '../../../lib/memberHome'
+import { saveOnboardingMark, saveWelcomeStep } from '../../../lib/members'
 import { isOnboardingMark } from '../../../lib/onboarding'
 import { logError } from '../../../lib/errorLog'
 
@@ -18,7 +19,7 @@ export const GET: APIRoute = ({ locals }) => {
   return reply(200, { calendar, apps })
 }
 
-/** Body: { mark } (ONBOARDING_MARKS). Stores the first time of the mark on the member document. */
+/** Records a one-time mark or toggles a manual dashboard step. */
 export const POST: APIRoute = async ({ request, locals }) => {
   if (!isJsonRequest(request.headers.get('content-type'))) {
     return reply(415, { message: 'Erwartet JSON.' })
@@ -27,6 +28,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
   try {
     // Unparsable JSON is a malformed request like any other, not a server error.
     const body = await request.json().catch(() => null)
+    if (body?.action === 'welcome') {
+      const change = parseStep(body)
+      if (!change) return reply(400, { code: 'invalid', message: 'Ungültige Anfrage.' })
+      await saveWelcomeStep(locals.member!.email, change.step, change.done)
+      return reply(200, { code: 'saved' })
+    }
     if (!isOnboardingMark(body?.mark)) return reply(400, { code: 'invalid', message: 'Ungültige Anfrage.' })
     await saveOnboardingMark(locals.member!.email, body.mark)
     return reply(200, { code: 'saved' })

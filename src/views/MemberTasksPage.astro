@@ -69,6 +69,7 @@ const now = Date.now()
       client:load
       copy={{
         ...tasks.workspace,
+        figures: memberArea.home.dashboard.figures,
         teams: teamNames(openTeams),
         problems: { ...memberArea.search.task.problems, privatePeople: tasks.workspace.private.withPeople },
       }}

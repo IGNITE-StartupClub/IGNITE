@@ -783,6 +783,16 @@ export const memberArea = {
     dashboard: {
       board: 'Board',
       changeTeam: 'Change team, currently {team}',
+      checklist: {
+        heading: 'Getting started at IGNITE',
+        team: 'Meet your team',
+        signature: 'Create your email signature',
+        profile: 'Complete your network profile',
+        connections: 'Subscribe to the calendar',
+        events: 'Explore the event calendar',
+        storage: 'Review the key documents',
+        error: 'Could not save your progress. Please try again.',
+      },
       figures: { open: 'Open', week: 'This week', overdue: 'Overdue' },
       next: {
         heading: 'Up next',
@@ -867,7 +877,7 @@ export const memberArea = {
         groups: { overdue: 'Overdue', week: 'This week', later: 'Later', none: 'No deadline', done: 'Done', dropped: 'Dropped' },
         empty: 'Nothing is open here right now.',
         emptyMine: 'Nothing here is assigned to you right now.',
-        noResults: 'No task matches the search.',
+        noResults: 'No matching tasks.',
         unsorted: 'No team: {count} open',
         showUnsorted: 'Show',
       },

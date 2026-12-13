@@ -544,7 +544,7 @@ const isCurrent = (url: string) => url !== '#' && (currentPath === trim(url) || 
       transform 0.3s var(--ease-out);
   }
   /* Links, search, profile menu and door only fit next to the badge from 1100 px. */
-  @media (min-width: 1024px) and (max-width: 1099px) {
+  @media (max-width: 479px), (min-width: 1024px) and (max-width: 1099px) {
     .member-badge {
       display: none;
     }
