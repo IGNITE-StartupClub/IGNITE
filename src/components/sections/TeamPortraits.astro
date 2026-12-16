@@ -2,7 +2,7 @@
 /**
  * Team portraits grouped by team: the board, then the teams in openTeams order. Each team is a row with its name and
  * intro to the right of the photos from lg on and above them below that; the board has no intro. The last team's grid ends with
- * a tile that links to the join page.
+ * a tile that links to the join page. Teamleads (leadPortraits) are named as such below their photo.
  * Name, study programme and LinkedIn stand below the photo of whoever agreed to that in their profile. The photos
  * themselves have an empty alt text. They are plain files instead of <Image>, because the page renders per request and
  * <Image> would then convert each photo in a function call.
@@ -14,7 +14,7 @@ import { getCopy } from '../../data/copy'
 import { localizePath, resolveLocale } from '../../lib/i18n'
 import { teamNames } from '../../data/openTeams'
 import type { PortraitCaption } from '../../lib/network'
-import { portraitTeams } from '../../data/teamPortraits'
+import { leadPortraits, portraitTeams } from '../../data/teamPortraits'
 import { BOARD_GROUP, groupPortraits } from '../../lib/teamPortraits'
 
 interface Props {
@@ -42,6 +42,7 @@ const groups = groupPortraits(photos, portraitTeams, [BOARD_GROUP, ...openTeams.
         <div class="grid grid-cols-3 content-start gap-2 sm:grid-cols-4 sm:gap-4">
           {portraits.map(({ number, file }) => {
             const caption = captions[number]
+            const isLead = leadPortraits.includes(number)
             return (
               <figure class="min-w-0">
                 <img
@@ -53,9 +54,9 @@ const groups = groupPortraits(photos, portraitTeams, [BOARD_GROUP, ...openTeams.
                   decoding="async"
                   class="aspect-[6/7] w-full rounded-card object-cover"
                 />
-                {caption && (
+                {(caption || isLead) && (
                   <figcaption class="mt-2 hyphens-auto break-words text-sm leading-snug">
-                    {caption.linkedin ? (
+                    {caption?.linkedin ? (
                       <a
                         href={caption.linkedin}
                         target="_blank"
@@ -66,9 +67,10 @@ const groups = groupPortraits(photos, portraitTeams, [BOARD_GROUP, ...openTeams.
                         {caption.name}&nbsp;<Icon name="ion:logo-linkedin" class="inline-block size-4 align-[-0.15em]" aria-hidden="true" />
                       </a>
                     ) : (
-                      <span class="font-semibold">{caption.name}</span>
+                      caption && <span class="font-semibold">{caption.name}</span>
                     )}
-                    {caption.study && <span class="block text-caption text-fg-muted">{caption.study}</span>}
+                    {isLead && <span class="block text-caption text-accent">{subscribePage.leadLabel}</span>}
+                    {caption?.study && <span class="block text-caption text-fg-muted">{caption.study}</span>}
                   </figcaption>
                 )}
               </figure>
@@ -77,7 +79,7 @@ const groups = groupPortraits(photos, portraitTeams, [BOARD_GROUP, ...openTeams.
           {groupIndex === groups.length - 1 && (
             <a
               href={localizePath('/mitmachen', locale)}
-              class="surface-brand group col-span-2 flex flex-col justify-end gap-1 rounded-card p-4 hover:text-fg sm:col-span-full"
+              class="surface-brand group col-span-full flex flex-col justify-end gap-1 rounded-card p-4 hover:text-fg sm:col-span-1"
             >
               <span class="text-xl font-semibold">{subscribePage.joinPrompt}</span>
               <span class="text-fg-muted">

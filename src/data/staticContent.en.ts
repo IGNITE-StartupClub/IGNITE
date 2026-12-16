@@ -403,6 +403,7 @@ export const startupWeekPage = {
 
 export const subscribePage = {
   teamHeading: 'Team',
+  leadLabel: 'Team lead',
   joinPrompt: 'And you?',
   joinLink: 'Join us',
   // {name} is replaced.
