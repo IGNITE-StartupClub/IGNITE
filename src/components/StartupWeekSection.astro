@@ -34,8 +34,8 @@ const count = (events.length === 1 ? copy.section.one : copy.section.many).repla
 
 {
   edition && calendar && (
-    <Section labelledby="startup-week-heading">
-      <h2 id="startup-week-heading" class="text-display-sm" set:html={copy.title} />
+    <Section spacing="xs" labelledby="startup-week-heading">
+      <h2 id="startup-week-heading" class="week-heading" set:html={copy.title} />
       <p class="week-lead">{copy.section.lead}</p>
 
       <div class="week-layout">
@@ -108,8 +108,9 @@ const count = (events.length === 1 ? copy.section.one : copy.section.many).repla
 }
 
 <style>
-  .week-lead { margin-top: .75rem; color: var(--color-fg-muted); }
-  .week-layout { display: grid; grid-template-columns: 22rem minmax(0, 1fr); align-items: start; gap: 2rem; margin-top: 2.5rem; }
+  .week-heading { font-size: 1.75rem; font-weight: 650; line-height: 1.2; }
+  .week-lead { margin-top: .25rem; color: var(--color-fg-muted); }
+  .week-layout { display: grid; grid-template-columns: 22rem minmax(0, 1fr); align-items: start; gap: 2rem; margin-top: 1.5rem; }
 
   .week-side { position: sticky; top: 7rem; padding: 1.5rem 1rem; background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-card); }
   .week-month { margin-bottom: 1rem; font-weight: 650; text-align: center; }

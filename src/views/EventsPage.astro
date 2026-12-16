@@ -6,15 +6,15 @@
  * appear without a deploy. Props: events and pastEvents (each null if Luma could not be reached).
  * If the upcoming Luma events could not be loaded, a note says so, also when external events are listed below it.
  * Between upcoming and past events, StartupWeekSection shows the external events of the current startup week, if there is one.
- * Past events follow in their own section, newest first, as plain cards without a register button.
- * Upcoming events are all shown large and stacked, past ones in a grid. The whole card links to the event page. The register button
+ * Past events follow in their own section, newest first, without a register button.
+ * The layout follows the news list (NewsListPage.astro): a short title, upcoming events large with image and text, past
+ * ones in a plain grid, no cards. The whole event links to the event page. The register button
  * opens the Luma event page in a new tab; external events link to their own registration page instead.
  * Dates and times follow the page language (24-hour clock with "Uhr" in German, 12-hour clock in English).
  * Events spanning several days show the date range instead of the times.
  */
 import { Icon } from 'astro-icon/components'
 import DefaultLayout from '../layouts/DefaultLayout.astro'
-import PageHeader from '../components/ui/PageHeader.astro'
 import Section from '../components/ui/Section.astro'
 import Button from '../components/ui/Button.astro'
 import StartupWeekSection from '../components/StartupWeekSection.astro'
@@ -40,12 +40,6 @@ const byStart = (a: ListedEvent, b: ListedEvent) => a.startAt.getTime() - b.star
 const listed: ListedEvent[] = [...(events ?? []), ...externalEvents.filter((event) => event.endAt > now)].sort(byStart)
 const past: ListedEvent[] = [...(pastEvents ?? []), ...externalEvents.filter((event) => event.endAt <= now)].sort((a, b) => byStart(b, a))
 
-// Upcoming events always get a section (with the empty or unavailable note); past events only when there are any.
-const groups = [
-  { headingId: 'events-heading', heading: copy.heading, events: listed, past: false },
-  ...(past.length > 0 ? [{ headingId: 'past-events-heading', heading: copy.pastHeading, events: past, past: true }] : []),
-]
-
 // Only upcoming events: Google shows event results for future dates.
 const structuredEvents = eventsJsonLd(listed, { name: globalConfig.siteName, url: new URL('/', Astro.site).href }, Astro.site!)
 
@@ -69,134 +63,121 @@ const formatTime = (event: ListedEvent) => {
 ---
 
 <DefaultLayout title={pageMeta.events.title} description={pageMeta.events.description} jsonLd={structuredEvents}>
-  <PageHeader title={copy.title} lead={copy.lead} />
-  {
-    groups.map((group) => (
-      <>
-      <Section tone={group.past ? 'default' : 'subtle'} labelledby={group.headingId}>
-        <div class="events-head">
-          <h2 id={group.headingId} class="text-display-sm">{group.heading}</h2>
-          {!group.past && (
-            <Button href={lumaCalendarUrl} variant="outline" icon="ion:calendar-outline" target="_blank" rel="noopener">{copy.followCalendar}</Button>
-          )}
-        </div>
-
-        {!group.past && events === null && <p class="events-empty">{copy.unavailable}</p>}
-        {
-          group.events.length === 0 ? (
-            events !== null && <p class="events-empty">{copy.empty}</p>
-          ) : (
-            <ul class="events-list">
-              {group.events.map((event, index) => {
-                const featured = !group.past
-                return (
-                <li class:list={['event', { 'event--featured': featured }]}>
-                  <div class="event-media">
-                    {event.coverUrl && <img src={event.coverUrl} alt="" loading={!group.past && index < 4 ? 'eager' : 'lazy'} />}
-                    <span class="event-date">
-                      <span class="event-day">{format(event, { day: '2-digit' })}</span>
-                      <span class="event-month">{format(event, { month: 'short' }).replace('.', '')}</span>
-                    </span>
-                  </div>
-                  <div class="event-content">
-                    <time class="event-time" datetime={event.startAt.toISOString()}>
-                      {group.past ? format(event, { day: 'numeric', month: 'long', year: 'numeric' }) : formatWhen(event, featured ? 'long' : 'short')}
-                    </time>
-                    <h3><a href={event.url} target="_blank" rel="noopener">{event.name}</a></h3>
-                    <ul class="event-facts">
-                      {event.location && <li><Icon name="ion:location-outline" aria-hidden="true" /><span>{event.location}</span></li>}
-                      {'guestCount' in event && event.guestCount > 0 && (
-                        <li><Icon name="ion:people-outline" aria-hidden="true" /><span>{event.guestCount} {group.past ? copy.attended : copy.guests}</span></li>
-                      )}
-                      {!group.past && event.isFree && <li><Icon name="ion:ticket-outline" aria-hidden="true" /><span>{copy.free}</span></li>}
-                    </ul>
-                    {group.past ? null : 'isSoldOut' in event && event.isSoldOut ? (
-                      <span class="event-soldout">{copy.soldOut}</span>
-                    ) : (
-                      <Button
-                        href={'registerUrl' in event ? event.registerUrl : event.url}
-                        target="_blank"
-                        rel="noopener"
-                        variant={featured ? 'primary' : 'outline'}
-                        size={featured ? 'md' : 'sm'}
-                        icon="ion:arrow-forward"
-                      >
-                        {copy.register}
-                      </Button>
+  <Section spacing="xs" labelledby="page-title">
+    <div class="events-head">
+      <h1 id="page-title" class="text-display-sm">{copy.title}</h1>
+      <Button href={lumaCalendarUrl} variant="outline" size="sm" icon="ion:calendar-outline" target="_blank" rel="noopener">{copy.followCalendar}</Button>
+    </div>
+    {events === null ? <p class="events-note">{copy.unavailable}</p> : listed.length === 0 && <p class="events-note">{copy.empty}</p>}
+    {
+      listed.length > 0 && (
+        <>
+          <h2 class="sr-only">{copy.heading}</h2>
+          <ul class="upcoming">
+            {listed.map((event, index) => (
+              <li class="event event--featured">
+                <div class="event-media">
+                  {event.coverUrl && <img src={event.coverUrl} alt="" loading={index < 2 ? 'eager' : 'lazy'} />}
+                </div>
+                <div class="event-content">
+                  <time class="event-time" datetime={event.startAt.toISOString()}>{formatWhen(event, 'long')}</time>
+                  <h3><a href={event.url} target="_blank" rel="noopener">{event.name}</a></h3>
+                  <ul class="event-facts">
+                    {event.location && <li><Icon name="ion:location-outline" aria-hidden="true" /><span>{event.location}</span></li>}
+                    {'guestCount' in event && event.guestCount > 0 && (
+                      <li><Icon name="ion:people-outline" aria-hidden="true" /><span>{event.guestCount} {copy.guests}</span></li>
                     )}
-                  </div>
-                </li>
-                )
-              })}
-            </ul>
-          )
-        }
-      </Section>
-      {!group.past && <StartupWeekSection />}
-      </>
-    ))
-  }
+                    {event.isFree && <li><Icon name="ion:ticket-outline" aria-hidden="true" /><span>{copy.free}</span></li>}
+                  </ul>
+                  {'isSoldOut' in event && event.isSoldOut ? (
+                    <span class="event-soldout">{copy.soldOut}</span>
+                  ) : (
+                    <Button href={'registerUrl' in event ? event.registerUrl : event.url} target="_blank" rel="noopener" icon="ion:arrow-forward">
+                      {copy.register}
+                    </Button>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </>
+      )
+    }
+  </Section>
 
+  <StartupWeekSection />
+
+  {
+    past.length > 0 && (
+      <Section spacing="xs" labelledby="past-events-heading" class="pb-section-sm md:pb-section-sm">
+        <h2 id="past-events-heading" class="past-heading">{copy.pastHeading}</h2>
+        <ul class="past">
+          {past.map((event) => (
+            <li class="event">
+              <div class="event-media">
+                {event.coverUrl && <img src={event.coverUrl} alt="" loading="lazy" />}
+              </div>
+              <div class="event-content">
+                <time class="event-time" datetime={event.startAt.toISOString()}>{format(event, { day: 'numeric', month: 'long', year: 'numeric' })}</time>
+                <h3><a href={event.url} target="_blank" rel="noopener">{event.name}</a></h3>
+                <p class="event-summary">
+                  {[event.location, 'guestCount' in event && event.guestCount > 0 && `${event.guestCount} ${copy.attended}`].filter(Boolean).join(' · ')}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Section>
+    )
+  }
 </DefaultLayout>
 
 <style>
-  .events-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem 2rem; margin-bottom: 2.5rem; }
-  .events-empty { padding: 2rem; color: var(--color-fg-muted); border: 1px dashed var(--color-border); border-radius: var(--radius-card); }
-  .events-empty + .events-list { margin-top: 1.5rem; }
+  .events-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem 2rem; }
+  .events-note { margin-top: .75rem; color: var(--color-fg-muted); }
+  .past-heading { margin-bottom: 1.5rem; font-size: 1.75rem; font-weight: 650; line-height: 1.2; }
 
-  .events-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
-  .event {
-    display: flex; flex-direction: column; gap: 1.25rem; min-width: 0; padding: 1.25rem;
-    border: 1px solid transparent; border-radius: var(--radius-card);
-    background: linear-gradient(var(--color-card), var(--color-card)) padding-box, linear-gradient(var(--color-border), var(--color-border)) border-box;
-    transition: transform .3s ease, box-shadow .3s ease;
-  }
-  .event--featured { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 2rem; padding: 1.5rem; }
+  .upcoming { display: grid; gap: 2.5rem; margin-top: 2rem; }
+  .past { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2.5rem 1.5rem; }
 
-  .event-media { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: calc(var(--radius-card) - .25rem); background: var(--gradient-brand); }
-  .event-media img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .6s ease; }
-  .event-date {
-    position: absolute; top: .75rem; left: .75rem; display: flex; flex-direction: column; align-items: center; min-width: 3.5rem; padding: .5rem .6rem .45rem;
-    color: #fff; line-height: 1; border-radius: .8rem; background: var(--gradient-brand); box-shadow: 0 10px 30px rgb(0 0 0 / .35);
-  }
-  .event-day { font-size: 1.5rem; font-weight: 700; letter-spacing: -.03em; }
-  .event-month { margin-top: .25rem; font-size: .65rem; font-weight: 650; letter-spacing: .12em; text-transform: uppercase; }
-  .event--featured .event-date { top: 1rem; left: 1rem; min-width: 4.25rem; padding: .6rem .75rem .5rem; border-radius: .9rem; }
-  .event--featured .event-day { font-size: 2rem; }
-  .event--featured .event-month { margin-top: .3rem; font-size: .75rem; }
+  .event { --event-radius: calc(var(--radius-card) - .25rem); position: relative; min-width: 0; }
+  .event--featured { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: center; gap: 2rem; }
+  .event-media { aspect-ratio: 16 / 9; overflow: hidden; border-radius: var(--event-radius); background: var(--gradient-brand); }
+  .event-media img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .3s ease; }
 
-  .event-content { display: flex; flex: 1; flex-direction: column; align-items: flex-start; min-width: 0; }
-  .event--featured .event-content { justify-content: center; }
-  .event-time { color: var(--color-accent-text); font-size: .7rem; font-weight: 650; letter-spacing: .1em; text-transform: uppercase; }
-  /* The title link covers the card; the register button sits above it. */
-  .event { position: relative; }
-  .event-content h3 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
+  .event-content { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+  .event:not(.event--featured) .event-content { margin-top: .9rem; }
+  .event-time { color: var(--color-accent-text); font-size: var(--text-caption); font-weight: 600; line-height: 1.4; }
+  .event-content h3 { margin-top: .35rem; font-size: 1.2rem; font-weight: 650; line-height: 1.25; letter-spacing: -.01em; }
+  .event--featured .event-content h3 { margin: .75rem 0 1.25rem; font-size: 1.75rem; line-height: 1.1; }
+  .event-content h3 a { transition: color .3s ease; }
+  /* The title link covers the event; the register button sits above it. */
+  .event-content h3 a::after { content: ''; position: absolute; inset: 0; border-radius: var(--event-radius); }
+  .event-content h3 a:focus-visible { outline: none; }
+  .event-content h3 a:focus-visible::after { outline: 2px solid var(--color-focus); outline-offset: 6px; }
   .event-content :global(.btn), .event-soldout { position: relative; z-index: 1; }
-  .event-content h3 { margin: .6rem 0 1rem; font-size: 1.15rem; font-weight: 600; line-height: 1.25; letter-spacing: -.02em; }
-  .event--featured .event-content h3 { margin: .75rem 0 1.25rem; font-size: var(--text-xl); }
+  .event-summary { margin-top: .35rem; color: var(--color-fg-muted); font-size: var(--text-sm); }
   .event-facts { display: grid; gap: .5rem; margin: 0 0 1.5rem; color: var(--color-fg-muted); font-size: var(--text-sm); }
-  .event--featured .event-facts { margin-bottom: 1.75rem; }
   .event-facts li { display: flex; align-items: center; gap: .6rem; min-width: 0; }
-  .event-facts span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .event-facts :global(svg) { flex: none; width: 1.1rem; height: 1.1rem; color: var(--color-accent-text); }
-  .event:not(.event--featured) .event-content > :last-child { margin-top: auto; }
   .event-soldout { padding: .6rem 1.1rem; color: var(--color-fg-muted); font-weight: 650; border: 1px solid var(--color-border); border-radius: 999px; }
 
   @media (hover: hover) {
-    .event:hover {
-      background: linear-gradient(var(--color-card), var(--color-card)) padding-box, var(--gradient-brand) border-box;
-      transform: translateY(-2px); box-shadow: var(--shadow-card-hover);
-    }
     .event:hover .event-media img { transform: scale(1.04); }
+    .event:hover h3 a { color: var(--color-accent-text); }
   }
-  @media (max-width: 1023px) { .events-list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-  @media (max-width: 767px) {
-    .events-list { grid-template-columns: 1fr; }
-    .event--featured { grid-template-columns: 1fr; gap: 1.25rem; padding: 1.25rem; }
+  @media (max-width: 1023px) { .past { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 767px) { .event--featured { grid-template-columns: 1fr; gap: 1.25rem; } }
+  /* Phones: thumbnail left, text right, like the news list. */
+  @media (max-width: 639px) {
+    .past { grid-template-columns: 1fr; gap: 1.5rem; }
+    .past .event { display: grid; grid-template-columns: 34% minmax(0, 1fr); gap: 1rem; align-items: center; }
+    .past .event-media { aspect-ratio: 4 / 3; }
+    .past .event .event-content { margin-top: 0; }
+    .past h3 { font-size: 1.0625rem; }
   }
-
   @media (prefers-reduced-motion: reduce) {
-    .event, .event-media img { transition: none; }
-    .event:hover, .event:hover .event-media img { transform: none; }
+    .event-media img, .event-content h3 a { transition: none; }
+    .event:hover .event-media img { transform: none; }
   }
 </style>

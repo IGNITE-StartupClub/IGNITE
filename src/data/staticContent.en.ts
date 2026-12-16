@@ -365,10 +365,9 @@ export const listingPages = {
 }
 
 export const eventsPage = {
-  title: "Let's <em>get started.</em>",
-  lead: 'Workshops, networking and hackathons with the Startup School: find the upcoming events by IGNITE and with IGNITE here.',
+  title: 'Events',
   heading: 'Upcoming events',
-  empty: 'There are no events at the moment. Follow our Luma calendar to be the first to hear about new dates.',
+  empty: 'We have no events of our own coming up. New dates appear first in our Luma calendar.',
   unavailable: 'The events from our Luma calendar could not be loaded right now.',
   register: 'Register now',
   soldOut: 'Sold out',

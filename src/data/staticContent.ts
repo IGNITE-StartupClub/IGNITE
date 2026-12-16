@@ -365,10 +365,9 @@ export const listingPages = {
 }
 
 export const eventsPage = {
-  title: 'Gemeinsam <em>loslegen.</em>',
-  lead: 'Workshops, Austausch und Hackathons mit der Startup School: Hier findest du die kommenden Veranstaltungen von IGNITE und mit IGNITE.',
+  title: 'Events',
   heading: 'Kommende Events',
-  empty: 'Gerade stehen keine Events an. Folge unserem Luma-Kalender, dann erfährst du als Erstes von neuen Terminen.',
+  empty: 'Gerade stehen keine eigenen Events an. Neue Termine findest du zuerst in unserem Luma-Kalender.',
   unavailable: 'Die Events aus unserem Luma-Kalender konnten gerade nicht geladen werden.',
   register: 'Jetzt anmelden',
   soldOut: 'Ausgebucht',
