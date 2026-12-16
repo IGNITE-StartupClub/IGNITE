@@ -342,13 +342,12 @@ export const listingPages = {
   news: {
     path: '/en/news',
     crumb: 'News',
-    readLabel: 'Read news:',
     paginationLabel: 'News pages',
     backLabel: 'Back to the news',
-    title: '<em>What is happening</em> at IGNITE',
+    title: 'News',
     lead: 'Insights into events, encounters and the people who help build our founding culture.',
     empty: 'No news yet.',
-    readMore: 'Read on',
+    readMore: 'Read article',
   },
   materials: {
     path: '/en/materials',

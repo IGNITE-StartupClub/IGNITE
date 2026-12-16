@@ -342,13 +342,12 @@ export const listingPages = {
   news: {
     path: '/news',
     crumb: 'Neuigkeiten',
-    readLabel: 'Neuigkeit lesen:',
     paginationLabel: 'Seiten der Neuigkeiten',
     backLabel: 'Zurück zu den Neuigkeiten',
-    title: '<em>Was passiert</em> bei IGNITE',
+    title: 'Neuigkeiten',
     lead: 'Einblicke in Events, Begegnungen und die Menschen, die unsere Gründungskultur mitbauen.',
     empty: 'Noch keine Neuigkeiten vorhanden.',
-    readMore: 'Weiterlesen',
+    readMore: 'Beitrag lesen',
   },
   materials: {
     path: '/materialien',
