@@ -3,7 +3,7 @@
  * Upcoming events, loaded live from the IGNITE Luma calendar (src/lib/luma.ts) and merged with the hand-listed
  * events of src/data/externalEvents.ts.
  * Rendered per request and cached at the edge by pages/events.astro and pages/en/events.astro, so new Luma events
- * appear without a deploy. Props: events and pastEvents (each null if Luma could not be reached).
+ * appear without a deploy. Props: events and pastEvents (each null if Luma could not be reached), editions (the startup weeks).
  * If the upcoming Luma events could not be loaded, a note says so, also when external events are listed below it.
  * Between upcoming and past events, StartupWeekSection shows the external events of the current startup week, if there is one.
  * Past events follow in their own section, newest first, without a register button.
@@ -23,15 +23,17 @@ import type { ExternalEvent } from '../data/externalEvents'
 import { dateLocales, resolveLocale } from '../lib/i18n'
 import { getCopy } from '../data/copy'
 import { eventsJsonLd } from '../lib/seo'
+import type { Edition, WeekEvent } from '../lib/startupWeek'
 
 interface Props {
   events: LumaEvent[] | null
   pastEvents: LumaEvent[] | null
+  editions: Edition<WeekEvent>[]
 }
 
 type ListedEvent = LumaEvent | ExternalEvent
 
-const { events, pastEvents } = Astro.props
+const { events, pastEvents, editions } = Astro.props
 const locale = resolveLocale(Astro.currentLocale)
 const { eventsPage: copy, pageMeta, externalEvents, globalConfig } = getCopy(locale)
 
@@ -105,7 +107,7 @@ const formatTime = (event: ListedEvent) => {
     }
   </Section>
 
-  <StartupWeekSection />
+  <StartupWeekSection editions={editions} />
 
   {
     past.length > 0 && (

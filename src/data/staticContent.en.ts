@@ -1531,6 +1531,7 @@ export const memberArea = {
         'add and change tasks, also for other members when you ask for it',
         'read the network as you see it, with contact details and notes as far as you may see them',
         'change your profile and, as a teamlead or on the board, enter contacts, conversations, organisations and events',
+        'as a teamlead or on the board, prepare and publish the startup week on the website',
       ],
       cannot: 'The app may not',
       cannotItems: [

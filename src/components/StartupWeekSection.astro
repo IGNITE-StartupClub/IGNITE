@@ -1,22 +1,25 @@
 ---
 /**
  * "Deine Startup-Woche" on the events page: the external events of the current week beside a small month calendar.
- * Same data as /startup-woche (StartupWeekPage.astro, src/content/startupWeek/). Renders nothing without a current
+ * Same data as /startup-woche (StartupWeekPage.astro), loaded by the route (startupWeekStore.ts). Renders nothing without a current
  * edition, so an old week never stays on the page. Past events stay dimmed and without a link.
  * The calendar only repeats the dates of the list, so it is hidden from screen readers and on narrow screens.
  */
-import { getCollection } from 'astro:content'
 import { Icon } from 'astro-icon/components'
 import Section from './ui/Section.astro'
 import { getCopy } from '../data/copy'
 import { dateLocales, localizePath, resolveLocale } from '../lib/i18n'
-import { addDays, berlinDay, currentEdition, isPast, monthWeeks, sortEvents } from '../lib/startupWeek'
+import { addDays, berlinDay, currentEdition, isPast, monthWeeks, sortEvents, type Edition, type WeekEvent } from '../lib/startupWeek'
+
+interface Props {
+  editions: Edition<WeekEvent>[]
+}
 
 const locale = resolveLocale(Astro.currentLocale)
 const { startupWeekPage: copy } = getCopy(locale)
 
 const today = berlinDay(new Date())
-const edition = currentEdition((await getCollection('startupWeek')).map((entry) => entry.data), today)
+const edition = currentEdition(Astro.props.editions, today)
 const events = edition ? sortEvents(edition.events) : []
 const calendar = edition && monthWeeks(edition.start)
 const eventDays = new Set(events.map((event) => event.date))
