@@ -1,8 +1,8 @@
 ---
 /**
  * Homepage hero: large centered h1 (serif key word), one short subline, one primary CTA and the marble group, which
- * takes the height left in the first screen and fades into the background. The rim light of the group is part of its
- * file. A large rounded photo follows below the first screen. The photo comes from `homepage.heroImage` ({ src, alt }): `src` is a
+ * takes the height left in the first screen and fades into the background.
+ * A large rounded photo follows below the first screen. The photo comes from `homepage.heroImage` ({ src, alt }): `src` is a
  * file name in src/assets/photos (optimized by astro:assets) or a public URL, so the motif can be swapped in
  * staticContent.ts only.
  * Props: none. Data: homepage (heroTitle, heroSubtitle, heroCTA_*, heroObjectAlt, heroImage) via getCopy().
@@ -34,7 +34,7 @@ const asset = assets[`../../assets/photos/${src}`]?.default
       </div>
       <figure class="hero-object">
         <OptimizedImage
-          src="/img/heritage/founder-team-rimlight.png"
+          src="/img/heritage/founder-team-blueprint.png"
           alt={homepage.heroObjectAlt}
           width={1521}
           height={1034}
