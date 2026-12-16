@@ -154,8 +154,7 @@ export const faqs = [
 export const homepage = {
   id: 1,
   heroTitle: 'Dein <em>Gründungsfunke</em> an der Leuphana.',
-  // The line break shows from sm up; phones wrap the text on their own.
-  heroSubtitle: 'Entdecke die Startup-Welt. Triff Gleichgesinnte.\nBring deine Ideen ins Rollen.',
+  heroSubtitle: 'Wir bringen Gründungsinteressierte zusammen und machen aus Neugier erste Schritte – mit Workshops, Events und einer Community, die du mitgestalten kannst.',
   // Hero image: swap the motif here. `src` is a file name in src/assets/photos (optimized) or a public URL.
   heroImage: {
     src: 'team.jpg',
