@@ -1,12 +1,14 @@
 ---
 /**
- * Homepage hero in the theresidency pattern: centered h1 (gradient key word), one short subline, one primary CTA,
- * then a single large rounded image below. The image comes from `homepage.heroImage` ({ src, alt }): `src` is a
+ * Homepage hero: large centered h1 (serif key word), one short subline, one primary CTA and the marble group, which
+ * takes the height left in the first screen and fades into the background. The rim light of the group is part of its
+ * file. A large rounded photo follows below the first screen. The photo comes from `homepage.heroImage` ({ src, alt }): `src` is a
  * file name in src/assets/photos (optimized by astro:assets) or a public URL, so the motif can be swapped in
  * staticContent.ts only.
  * Props: none. Data: homepage (heroTitle, heroSubtitle, heroCTA_*, heroObjectAlt, heroImage) via getCopy().
  */
 import { Image } from 'astro:assets'
+import { Icon } from 'astro-icon/components'
 import OptimizedImage from '../ui/OptimizedImage.astro'
 import Button from '../ui/Button.astro'
 import { getCopy } from '../../data/copy'
@@ -17,27 +19,32 @@ const { src, alt } = homepage.heroImage
 const asset = assets[`../../assets/photos/${src}`]?.default
 ---
 
-<section class="hero-section bg-bg pb-section-sm pt-8 md:pt-14" aria-labelledby="hero-title">
+<section class="hero-section bg-bg pb-section-sm pt-8 md:pt-12" aria-labelledby="hero-title">
   <div class="mx-auto max-w-wide px-gutter">
-    <div class="mx-auto max-w-3xl text-center">
-      <h1 id="hero-title" class="text-hero font-bold" set:html={homepage.heroTitle} />
-      <p class="mx-auto mt-6 max-w-prose text-balance text-lead text-fg-muted">{homepage.heroSubtitle}</p>
-      <div class="mt-8 md:mt-10">
-        <Button href={homepage.heroCTA_URL} size="lg">{homepage.heroCTA_Text}</Button>
+    <div class="hero-screen">
+      <div class="mx-auto max-w-5xl text-center">
+        <h1 id="hero-title" class="hyphens-none text-hero font-bold" set:html={homepage.heroTitle} />
+        <p class="mx-auto mt-5 max-w-[17.5rem] text-balance text-lead text-fg-muted sm:max-w-2xl sm:whitespace-pre-line">{homepage.heroSubtitle}</p>
+        <div class="mt-8">
+          <Button href={homepage.heroCTA_URL} size="lg">
+            {homepage.heroCTA_Text}
+            <Icon name={homepage.heroCTA_Icon} class="h-6 w-6 shrink-0" aria-hidden="true" />
+          </Button>
+        </div>
       </div>
+      <figure class="hero-object">
+        <OptimizedImage
+          src="/img/heritage/founder-team-rimlight.png"
+          alt={homepage.heroObjectAlt}
+          width={1521}
+          height={1034}
+          widths={[480, 768, 1024, 1521]}
+          sizes="(min-width: 768px) 704px, 92vw"
+          loading="eager"
+          fetchpriority="high"
+        />
+      </figure>
     </div>
-    <figure class="hero-object">
-      <OptimizedImage
-        src="/img/heritage/founder-team-blueprint.png"
-        alt={homepage.heroObjectAlt}
-        width={1521}
-        height={1034}
-        widths={[480, 768, 1024, 1521]}
-        sizes="(min-width: 835px) 768px, 92vw"
-        loading="eager"
-        fetchpriority="high"
-      />
-    </figure>
     <figure class="hero-photo">
       {
         asset ? (
@@ -60,7 +67,19 @@ const asset = assets[`../../assets/photos/${src}`]?.default
 </section>
 
 <style>
-  .hero-object { display: grid; place-items: center; margin: clamp(2.5rem, 5vw, 4rem) auto 0; }
-  .hero-object :global(img) { display: block; width: min(92vw, 48rem); height: auto; }
-  .hero-photo { margin-top: clamp(2rem, 4vw, 3rem); overflow: hidden; border-radius: var(--radius-card); }
+  /* Fills the first screen, so the team photo only shows after scrolling. 2rem and 3rem are the section's top padding. */
+  .hero-screen { display: flex; flex-direction: column; min-height: calc(100svh - var(--header-height) - 2rem); }
+  @media (min-width: 768px) {
+    .hero-screen { min-height: calc(100svh - var(--header-height) - 3rem); }
+  }
+  .hero-object { display: grid; flex: 1; place-items: center; margin: clamp(2rem, 3.5vw, 3.25rem) auto 0; }
+  /* 37rem is what header, text and button take above the group, 1.47 its aspect ratio (1521 / 1034). */
+  .hero-object :global(img) {
+    display: block;
+    width: min(92vw, clamp(24rem, (100svh - 37rem) * 1.47, 44rem));
+    height: auto;
+    -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent 99%);
+    mask-image: linear-gradient(to bottom, #000 80%, transparent 99%);
+  }
+  .hero-photo { margin-top: clamp(1.5rem, 3vw, 2.5rem); overflow: hidden; border-radius: var(--radius-card); }
 </style>

@@ -153,7 +153,8 @@ export const faqs = [
 export const homepage = {
   id: 1,
   heroTitle: 'Your <em>startup spark</em> at Leuphana.',
-  heroSubtitle: 'We bring people interested in founding together and turn curiosity into first steps, with workshops, events and a community you can help shape.',
+  // The line break shows from sm up; phones wrap the text on their own.
+  heroSubtitle: 'Discover the startup world. Meet like-minded people.\nGet your ideas rolling.',
   // Hero image: swap the motif here. `src` is a file name in src/assets/photos (optimized) or a public URL.
   heroImage: {
     src: 'team.jpg',
@@ -162,7 +163,7 @@ export const homepage = {
   heroObjectAlt: 'Four young founders as marble sculptures discuss in front of a stone tablet engraved with machine blueprints',
   heroCTA_Text: 'Join us',
   heroCTA_URL: '/en/join',
-  heroCTA_Icon: 'ion:people-outline',
+  heroCTA_Icon: 'mdi:arrow-top-right',
   whyHeading: 'Good ideas start with <em>people</em> who get going.',
   whyImageAlt: 'Two marble sculptures develop an idea together on a laptop',
   whyParagraphs: [
