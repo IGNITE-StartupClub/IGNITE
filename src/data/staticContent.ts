@@ -393,6 +393,13 @@ export const startupWeekPage = {
     community: 'Zur WhatsApp-Community',
   },
   disclaimer: 'Zusammengestellt von IGNITE. Alle Angaben ohne Gewähr, Details und Anmeldung beim Veranstalter.',
+  // The section on the events page. {count} is replaced.
+  section: {
+    lead: 'Unsere Eventtipps für Lüneburg und Hamburg.',
+    one: '{count} Event',
+    many: '{count} Events',
+    whatsapp: 'Wöchentlich per WhatsApp',
+  },
 }
 
 export const subscribePage = {

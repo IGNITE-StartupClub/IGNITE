@@ -5,6 +5,7 @@
  * Rendered per request and cached at the edge by pages/events.astro and pages/en/events.astro, so new Luma events
  * appear without a deploy. Props: events and pastEvents (each null if Luma could not be reached).
  * If the upcoming Luma events could not be loaded, a note says so, also when external events are listed below it.
+ * Between upcoming and past events, StartupWeekSection shows the external events of the current startup week, if there is one.
  * Past events follow in their own section, newest first, as plain cards without a register button.
  * Upcoming events are all shown large and stacked, past ones in a grid. The whole card links to the event page. The register button
  * opens the Luma event page in a new tab; external events link to their own registration page instead.
@@ -16,6 +17,7 @@ import DefaultLayout from '../layouts/DefaultLayout.astro'
 import PageHeader from '../components/ui/PageHeader.astro'
 import Section from '../components/ui/Section.astro'
 import Button from '../components/ui/Button.astro'
+import StartupWeekSection from '../components/StartupWeekSection.astro'
 import { lumaCalendarUrl, type LumaEvent } from '../lib/luma'
 import type { ExternalEvent } from '../data/externalEvents'
 import { dateLocales, resolveLocale } from '../lib/i18n'
@@ -70,6 +72,7 @@ const formatTime = (event: ListedEvent) => {
   <PageHeader title={copy.title} lead={copy.lead} />
   {
     groups.map((group) => (
+      <>
       <Section tone={group.past ? 'default' : 'subtle'} labelledby={group.headingId}>
         <div class="events-head">
           <h2 id={group.headingId} class="text-display-sm">{group.heading}</h2>
@@ -129,6 +132,8 @@ const formatTime = (event: ListedEvent) => {
           )
         }
       </Section>
+      {!group.past && <StartupWeekSection />}
+      </>
     ))
   }
 

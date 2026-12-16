@@ -393,6 +393,13 @@ export const startupWeekPage = {
     community: 'Join the WhatsApp community',
   },
   disclaimer: 'Put together by IGNITE. No guarantee for the details; the organiser has the final word and handles registration.',
+  // The section on the events page. {count} is replaced.
+  section: {
+    lead: 'Our event tips for Lüneburg and Hamburg.',
+    one: '{count} event',
+    many: '{count} events',
+    whatsapp: 'Weekly on WhatsApp',
+  },
 }
 
 export const subscribePage = {
