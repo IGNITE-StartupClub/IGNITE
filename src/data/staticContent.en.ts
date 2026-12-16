@@ -162,7 +162,7 @@ export const homepage = {
   heroObjectAlt: 'Four young founders as marble sculptures discuss in front of a stone tablet engraved with machine blueprints',
   heroCTA_Text: 'Join us',
   heroCTA_URL: '/en/join',
-  heroCTA_Icon: 'ion:people-outline',
+  heroCTA_Icon: 'mdi:arrow-top-right',
   whyHeading: 'Good ideas start with <em>people</em> who get going.',
   whyImageAlt: 'Two marble sculptures develop an idea together on a laptop',
   whyParagraphs: [
@@ -365,10 +365,9 @@ export const listingPages = {
 }
 
 export const eventsPage = {
-  title: "Let's <em>get started.</em>",
-  lead: 'Workshops, networking and hackathons with the Startup School: find the upcoming events by IGNITE and with IGNITE here.',
+  title: 'Events',
   heading: 'Upcoming events',
-  empty: 'There are no events at the moment. Follow our Luma calendar to be the first to hear about new dates.',
+  empty: 'We have no events of our own coming up. New dates appear first in our Luma calendar.',
   unavailable: 'The events from our Luma calendar could not be loaded right now.',
   register: 'Register now',
   soldOut: 'Sold out',
@@ -393,6 +392,13 @@ export const startupWeekPage = {
     community: 'Join the WhatsApp community',
   },
   disclaimer: 'Put together by IGNITE. No guarantee for the details; the organiser has the final word and handles registration.',
+  // The section on the events page. {count} is replaced.
+  section: {
+    lead: 'Our event tips for Lüneburg and Hamburg.',
+    one: '{count} event',
+    many: '{count} events',
+    whatsapp: 'Weekly on WhatsApp',
+  },
 }
 
 export const subscribePage = {

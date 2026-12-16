@@ -48,6 +48,22 @@ export function currentEdition<E extends { date: string }>(editions: Edition<E>[
   return edition
 }
 
+/**
+ * The month shown beside a week, in full weeks from Monday: days of the neighbouring months fill the first and last
+ * week. A week across two months belongs to the month that holds most of it (its Thursday).
+ */
+export function monthWeeks(start: string): { month: string; weeks: string[][] } {
+  const month = addDays(start, 3).slice(0, 7)
+  const first = `${month}-01`
+  const weeks: string[][] = []
+  let monday = addDays(first, -((new Date(dayValue(first)).getUTCDay() + 6) % 7))
+  while (monday.slice(0, 7) <= month) {
+    weeks.push(Array.from({ length: 7 }, (_, day) => addDays(monday, day)))
+    monday = addDays(monday, 7)
+  }
+  return { month, weeks }
+}
+
 /** Events in order of day and time; an event without a time comes first on its day. */
 export const sortEvents = <E extends { date: string; time?: string }>(events: E[]): E[] =>
   [...events].sort((a, b) => a.date.localeCompare(b.date) || (a.time ?? '').localeCompare(b.time ?? ''))
