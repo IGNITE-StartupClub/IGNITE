@@ -35,6 +35,8 @@ import {
   parsePersonPatch,
   parsePersonSave,
   parseTag,
+  mayPickPortrait,
+  portraitCaption,
   publicView,
   seedTagId,
   semesterStartsBetween,
@@ -343,6 +345,42 @@ test('the public view follows the level and never carries mail or phone', () => 
   assert.equal(full.headline, 'Gründer')
   assert.equal(JSON.stringify(full).includes('b@a.de'), false)
   assert.equal('phone' in full, false)
+})
+
+test('the portrait caption shows studies and LinkedIn only at a level that names them', () => {
+  const person = { firstName: 'Ben', lastName: 'A', major: 'IBAE', linkedin: 'https://linkedin.com/in/b', email: 'b@a.de' }
+  assert.equal(portraitCaption(person), null)
+  assert.equal(portraitCaption({ ...person, publicLevel: 'hidden' }), null)
+  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'name' }), { name: 'Ben A', study: '', linkedin: '' })
+  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'text' }), { name: 'Ben A', study: '', linkedin: '' })
+  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'profile' }), {
+    name: 'Ben A',
+    study: 'IBAE',
+    linkedin: 'https://linkedin.com/in/b',
+  })
+  // `full` never promised the study programme.
+  assert.equal(portraitCaption({ ...person, publicLevel: 'full' })?.study, '')
+  assert.equal(portraitCaption({ publicLevel: 'profile' }), null)
+})
+
+test('members pick only portraits of their own team, board portraits only the board', () => {
+  const marketing = { team: 'ignite-marketing', position: 'member' }
+  assert.equal(mayPickPortrait(['ignite-marketing'], marketing, member), true)
+  assert.equal(mayPickPortrait(['ignite-hr'], marketing, member), false)
+  assert.equal(mayPickPortrait(['board', 'ignite-marketing'], marketing, member), false)
+  assert.equal(mayPickPortrait(['ignite-marketing'], { position: 'member' }, member), false)
+  assert.equal(mayPickPortrait(['board', 'ignite-hr'], { position: 'board' }, member), true)
+  assert.equal(mayPickPortrait(['ignite-hr'], { position: 'board' }, member), false)
+  // The CRM teams assign any portrait that exists.
+  assert.equal(mayPickPortrait(['ignite-hr'], marketing, relations), true)
+  assert.equal(mayPickPortrait([], marketing, relations), false)
+})
+
+test('only members pick a portrait, by its two-digit number', () => {
+  assert.deepEqual(parsePersonPatch({ portrait: '03' }, 'member'), { portrait: '03' })
+  assert.deepEqual(parsePersonPatch({ portrait: '' }, 'member'), { portrait: '' })
+  for (const portrait of ['3', '003', 'x1', 3]) assert.equal(parsePersonPatch({ portrait }, 'member'), null)
+  assert.equal(parsePersonPatch({ portrait: '03' }, 'external')?.portrait, undefined)
 })
 
 test('semesters count on at 1 April and 1 October', () => {

@@ -198,7 +198,7 @@ export const PRIVATE_CONTACT = ['email', 'phone'] as const
  * their own, or with everything meant for it (name, photo, position, organisation, text, time at IGNITE, LinkedIn).
  * Mail and phone are never public.
  */
-export const PUBLIC_LEVELS = ['hidden', 'name', 'text', 'full'] as const
+export const PUBLIC_LEVELS = ['hidden', 'name', 'profile', 'text', 'full'] as const
 export type PublicLevel = (typeof PUBLIC_LEVELS)[number]
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -386,8 +386,10 @@ export interface PersonFields {
   kind: 'external' | 'alumni'
   /** Mail and phone visible to every member, not only to the CRM teams. */
   contactShared: boolean
-  // Public website (later)
+  // Public website
   publicLevel: PublicLevel
+  /** Number of the member's portrait on the Community page (data/teamPortraits.ts), '' without one. */
+  portrait: string
   /** The short text the public website shows from the level `text` on. */
   publicText: string
   /** How the consent was given, for people added by hand ("per Mail am …"). */
@@ -432,6 +434,7 @@ const PERSON_PARSERS: Parsers<PersonFields> = {
   kind: (value) => choice(value, ['external', 'alumni'] as const),
   contactShared: flag,
   publicLevel: (value) => choice(value, PUBLIC_LEVELS),
+  portrait: (value) => (value === '' || (typeof value === 'string' && /^\d{2}$/.test(value)) ? value : INVALID),
   publicText: (value) => text(value, 500),
   publicNote: (value) => text(value, 300),
 }
@@ -458,7 +461,7 @@ const COMMON = [
   'publicText',
   'publicNote',
 ] as const
-const MEMBER_ONLY = ['team', 'memberSince', 'major', 'minor', 'semester', 'answers', 'birthday'] as const
+const MEMBER_ONLY = ['team', 'memberSince', 'major', 'minor', 'semester', 'answers', 'birthday', 'portrait'] as const
 const ALUMNI_ONLY = [
   'igniteFrom',
   'igniteTo',
@@ -767,7 +770,7 @@ export const seesContact = (person: PersonRights & { contactShared?: boolean }, 
   person.memberId === viewer.id || isCrm(viewer) || person.kind === 'member' || person.contactShared === true
 
 /** What the person or the CRM teams decide (mayDecide). */
-const DECIDED: readonly (keyof PersonFields)[] = ['contactShared', 'publicLevel', 'publicText', 'publicNote']
+const DECIDED: readonly (keyof PersonFields)[] = ['contactShared', 'publicLevel', 'portrait', 'publicText', 'publicNote']
 
 /**
  * The part of a patch the viewer may write. The CRM side is for the CRM teams; the kind only changes for people added
@@ -817,8 +820,8 @@ export function viewFor<T extends Omit<Partial<PersonFields>, 'kind'> & PersonRi
 }
 
 /**
- * What the public website may show of a person, for the planned public pages. Nothing while the level is `hidden`;
- * `name` the name, `text` also the public text, `full` also photo, position, organisation, time and role at IGNITE
+ * What the public website may show of a person. Nothing while the level is `hidden`; `name` the name, `profile` also
+ * the study programme and LinkedIn, `text` the name and the public text, `full` also photo, position, organisation, time and role at IGNITE
  * and LinkedIn. Mail and phone never leave.
  */
 export function publicView(person: Partial<PersonFields> & { publicLevel?: PublicLevel }) {
@@ -826,6 +829,7 @@ export function publicView(person: Partial<PersonFields> & { publicLevel?: Publi
   if (level === 'hidden') return null
   const name = { firstName: person.firstName ?? '', lastName: person.lastName ?? '' }
   if (level === 'name') return { level, ...name }
+  if (level === 'profile') return { level, ...name, study: person.major ?? '', linkedin: person.linkedin ?? '' }
   const text = { publicText: person.publicText ?? '' }
   if (level === 'text') return { level, ...name, ...text }
   return {
@@ -840,6 +844,36 @@ export function publicView(person: Partial<PersonFields> & { publicLevel?: Publi
     igniteRole: person.igniteRole ?? '',
     linkedin: person.linkedin ?? '',
   }
+}
+
+/**
+ * Whether the viewer may put this member's name below a portrait. `groups` are the portrait's groups (team ids and
+ * `board`). A member picks only among the portraits of their own team, and a board portrait only as a board member, so
+ * nobody puts their name below just any face. The CRM teams may assign every portrait, also to correct a wrong one.
+ */
+export const mayPickPortrait = (
+  groups: readonly string[],
+  person: { team?: string; position?: string },
+  viewer: Viewer,
+): boolean =>
+  groups.length > 0 &&
+  (isCrm(viewer) ||
+    (person.position === 'board'
+      ? groups.includes('board')
+      : !!person.team && groups.includes(person.team) && !groups.includes('board')))
+
+export interface PortraitCaption {
+  name: string
+  study: string
+  linkedin: string
+}
+
+/** What stands below a member's portrait on the Community page, or null when they do not appear by name. */
+export function portraitCaption(person: Parameters<typeof publicView>[0]): PortraitCaption | null {
+  const view = publicView(person)
+  const name = view ? `${view.firstName} ${view.lastName}`.trim() : ''
+  if (!view || !name) return null
+  return { name, study: 'study' in view ? view.study : '', linkedin: 'linkedin' in view ? view.linkedin : '' }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
