@@ -1538,6 +1538,7 @@ export const memberArea = {
         'Aufgaben anlegen und ändern, auf deinen Wunsch auch für andere Mitglieder',
         'das Netzwerk so lesen, wie du es siehst, mit Kontaktdaten und Notizen, soweit du sie sehen darfst',
         'dein Profil ändern und, als Teamlead oder im Vorstand, Kontakte, Gespräche, Organisationen und Events eintragen',
+        'als Teamlead oder im Vorstand die Startup-Woche auf der Website vorbereiten und veröffentlichen',
       ],
       cannot: 'Die App darf nicht',
       cannotItems: [

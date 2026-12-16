@@ -2,11 +2,10 @@
 /**
  * "Deine Startup-Woche": the link in the Instagram bio. Lists the startup events of one week in Lüneburg and Hamburg,
  * each with a direct registration link, so the weekly post no longer needs links in its caption.
- * The data is one JSON file per week in src/content/startupWeek/ (schema in content.config.mjs); which week shows
+ * The weeks come from the route (loadStartupWeeks in src/lib/startupWeekStore.ts); which week shows
  * is decided per request by `currentEdition` (src/lib/startupWeek.ts), so the next week appears on Sunday without
  * a deploy. Events of the shown week that are over stay in the list, dimmed and without the register button.
  */
-import { getCollection } from 'astro:content'
 import { Icon } from 'astro-icon/components'
 import DefaultLayout from '../layouts/DefaultLayout.astro'
 import PageHeader from '../components/ui/PageHeader.astro'
@@ -14,15 +13,18 @@ import Section from '../components/ui/Section.astro'
 import Button from '../components/ui/Button.astro'
 import { getCopy } from '../data/copy'
 import { dateLocales, localizePath, resolveLocale } from '../lib/i18n'
-import { addDays, berlinDay, currentEdition, isPast, sortEvents } from '../lib/startupWeek'
+import { addDays, berlinDay, currentEdition, isPast, sortEvents, type Edition, type WeekEvent } from '../lib/startupWeek'
+
+interface Props {
+  editions: Edition<WeekEvent>[]
+}
 
 const locale = resolveLocale(Astro.currentLocale)
 const { startupWeekPage: copy, pageMeta } = getCopy(locale)
 const instagramMessageUrl = 'https://ig.me/m/ignite.lueneburg'
 
 const today = berlinDay(new Date())
-const editions = (await getCollection('startupWeek')).map((entry) => entry.data)
-const edition = currentEdition(editions, today)
+const edition = currentEdition(Astro.props.editions, today)
 const events = edition ? sortEvents(edition.events) : []
 
 // Days are calendar dates without a time zone, so they are formatted in UTC to stay on the same day.
