@@ -1,0 +1,117 @@
+{
+  "start": "2026-12-14",
+  "events": [
+    {
+      "date": "2026-12-14",
+      "time": "10:00",
+      "emoji": "🥐",
+      "host": "Utopia Lüneburg",
+      "url": "https://utopia.cobot.me/event/2026-12-14-grunder-innen-fruhstuck-7687c499b8ec113c1c79da864e4ab078",
+      "de": {
+        "title": "Gründer*innen-Frühstück",
+        "text": "Netzwerken beim Frühstück, danach Führung durchs Haus. Bring etwas Vegetarisches oder Veganes mit.",
+        "place": "Utopia, Lüneburg",
+        "note": "Ohne Anmeldung"
+      },
+      "en": {
+        "title": "Founders' breakfast",
+        "text": "Networking over breakfast, followed by a tour of the building. Bring something vegetarian or vegan to share.",
+        "place": "Utopia, Lüneburg",
+        "note": "No registration needed"
+      }
+    },
+    {
+      "date": "2026-12-15",
+      "time": "19:30",
+      "emoji": "🎮",
+      "host": "Games Lift Incubator",
+      "url": "https://tickets.infield.live/event/games-lift-graduation-2026-h2ewah",
+      "de": {
+        "title": "Games Lift Graduation 2026",
+        "text": "5 Teams aus dem Games-Inkubator pitchen, danach Networking. Getränke sind inklusive.",
+        "place": "Design Zentrum, Hamburg",
+        "note": "Kostenlos"
+      },
+      "en": {
+        "title": "Games Lift Graduation 2026",
+        "text": "5 teams from the games incubator pitch their projects, followed by networking. Drinks are included.",
+        "place": "Design Zentrum, Hamburg",
+        "note": "Free"
+      }
+    },
+    {
+      "date": "2026-12-16",
+      "time": "19:00",
+      "emoji": "🎉",
+      "host": "2hearts × Hamburg Global Innovators Circle",
+      "url": "https://luma.com/y9mwc8k2",
+      "de": {
+        "title": "End of the Year Party",
+        "text": "Jahresabschluss mit internationalen Gründer*innen und Tech-Leuten, auf Englisch.",
+        "place": "CIU Die Bar, Hamburg"
+      },
+      "en": {
+        "title": "End of the Year Party",
+        "text": "Close the year with international founders and tech people. The event is in English.",
+        "place": "CIU Die Bar, Hamburg"
+      }
+    },
+    {
+      "date": "2026-12-18",
+      "time": "16:00",
+      "emoji": "💻",
+      "host": "AI BEAVERS",
+      "url": "https://luma.com/vabaysdt",
+      "de": {
+        "title": "build fridays",
+        "text": "Laptop mitbringen und gemeinsam mit anderen am eigenen Startup arbeiten.",
+        "place": "Hamburg",
+        "note": "Kostenlos"
+      },
+      "en": {
+        "title": "build fridays",
+        "text": "Bring your laptop and work on your own startup alongside others.",
+        "place": "Hamburg",
+        "note": "Free"
+      }
+    },
+    {
+      "date": "2026-12-19",
+      "time": "09:30",
+      "emoji": "🏃",
+      "host": "Founders Running Club",
+      "url": "https://www.eventbrite.com/e/founders-running-club-hamburg-tickets-939997005347",
+      "de": {
+        "title": "Laufen & Netzwerken",
+        "text": "Lockerer Lauf in deinem Tempo, danach Kaffee und Networking.",
+        "place": "Dammtor, Hamburg",
+        "note": "Kostenlos"
+      },
+      "en": {
+        "title": "Run & network",
+        "text": "An easy run at your own pace, followed by coffee and networking.",
+        "place": "Dammtor, Hamburg",
+        "note": "Free"
+      }
+    },
+    {
+      "date": "2026-12-20",
+      "time": "14:00",
+      "emoji": "☕",
+      "host": "Female Founders Berlin",
+      "url": "https://luma.com/8mdpzth6",
+      "de": {
+        "title": "OFF [RĒCORD] Female Founders Coffee Meetup",
+        "text": "Kleine Runde für Gründerinnen zum offenen Austausch. Den genauen Ort bekommst du nach der Anmeldung.",
+        "place": "Hamburg",
+        "note": "5 €, max. 15 Plätze"
+      },
+      "en": {
+        "title": "OFF [RĒCORD] Female Founders Coffee Meetup",
+        "text": "A small group of women founders talking openly. You get the exact location after registration.",
+        "place": "Hamburg",
+        "note": "€5, max. 15 spots"
+      }
+    }
+  ]
+}
