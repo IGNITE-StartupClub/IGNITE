@@ -18,7 +18,18 @@ test('refuses a portrait without a team', () => {
 })
 
 test('refuses a portrait in two teams', () => {
-  assert.throws(() => groupPortraits(files, { board: ['01', '02', '03'], 'ignite-marketing': ['01'] }, order), /01 is in two teams/)
+  assert.throws(() => groupPortraits(files, { 'ignite-relations': ['01', '02', '03'], 'ignite-marketing': ['01'] }, order), /01 is in two teams/)
+  assert.throws(() => groupPortraits(files, { board: ['01', '01', '02', '03'] }, order), /01 is in two teams/)
+})
+
+test('shows a board portrait in one team as well, but not in two', () => {
+  const groups = groupPortraits(files, { board: ['01'], 'ignite-relations': ['01', '02', '03'] }, order)
+  assert.deepEqual(groups, [
+    { id: 'board', portraits: ['a'] },
+    { id: 'ignite-relations', portraits: ['a', 'b', 'c'] },
+  ])
+  const twice = { board: ['01'], 'ignite-relations': ['01', '02', '03'], 'ignite-marketing': ['01'] }
+  assert.throws(() => groupPortraits(files, twice, order), /01 is in two teams/)
 })
 
 test('refuses a number without a file and an unknown team', () => {
