@@ -1,7 +1,11 @@
 ---
 import SubscribePage from '../views/SubscribePage.astro'
+import { loadCommunityPage } from '../lib/communityPage'
 
-export const prerender = true
+// Rendered per request, because members decide in their profile whether their name stands below their portrait.
+export const prerender = false
+const { captions, cacheControl } = await loadCommunityPage()
+Astro.response.headers.set('Cache-Control', cacheControl)
 ---
 
-<SubscribePage />
+<SubscribePage captions={captions} />

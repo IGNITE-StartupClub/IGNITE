@@ -155,6 +155,7 @@ export default function NetworkDirectory({
   viewer,
   view,
   teams,
+  portraits,
   paths,
   locale,
   today,
@@ -344,6 +345,7 @@ export default function NetworkDirectory({
     tags: data.tags,
     orgs: data.orgs,
     teams,
+    portraits,
     photoCopy,
     optional,
     people: data.people.map((person) => ({

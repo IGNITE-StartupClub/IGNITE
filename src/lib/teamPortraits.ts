@@ -10,7 +10,7 @@ export type PortraitTeams = Record<string, readonly string[]>
 
 export interface PortraitGroup<T> {
   id: string
-  portraits: T[]
+  portraits: { number: string; file: T }[]
 }
 
 const numberOf = (path: string): string => {
@@ -19,13 +19,17 @@ const numberOf = (path: string): string => {
   return match[1]
 }
 
+/** The files by portrait number. */
+export const byPortraitNumber = <T>(files: Record<string, T>): Map<string, T> =>
+  new Map(Object.entries(files).map(([path, file]) => [numberOf(path), file]))
+
 /**
  * Returns one group per team in `order`. Throws when a portrait has no team, has two, or a team names a portrait that
  * does not exist, so a new or removed photo cannot silently vanish from the page. Only a board portrait may also be in
  * one team, the one that board member is responsible for.
  */
 export function groupPortraits<T>(files: Record<string, T>, teams: PortraitTeams, order: readonly string[]): PortraitGroup<T>[] {
-  const byNumber = new Map(Object.entries(files).map(([path, file]) => [numberOf(path), file]))
+  const byNumber = byPortraitNumber(files)
   const onBoard = new Set<string>()
   const inTeam = new Set<string>()
   for (const [team, numbers] of Object.entries(teams)) {
@@ -41,5 +45,5 @@ export function groupPortraits<T>(files: Record<string, T>, teams: PortraitTeams
   if (missing.length) throw new Error(`Portraits without a team: ${missing.join(', ')}`)
   return order
     .filter((id) => teams[id]?.length)
-    .map((id) => ({ id, portraits: teams[id].map((number) => byNumber.get(number) as T) }))
+    .map((id) => ({ id, portraits: teams[id].map((number) => ({ number, file: byNumber.get(number) as T })) }))
 }

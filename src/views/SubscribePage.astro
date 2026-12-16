@@ -12,13 +12,19 @@ import CommunityForm from '../components/forms/CommunityForm.jsx'
 import { getCopy } from '../data/copy'
 import { resolveLocale } from '../lib/i18n'
 import { memberHomePath } from '../lib/memberAuth'
+import type { PortraitCaption } from '../lib/network'
 
+interface Props {
+  captions: Record<string, PortraitCaption>
+}
+
+const { captions } = Astro.props
 const locale = resolveLocale(Astro.currentLocale)
 const { subscribePage, communityForm, memberArea, pageMeta } = getCopy(locale)
 ---
 
 <DefaultLayout title={pageMeta.community.title} footerSignup={false}>
-  <TeamPortraits />
+  <TeamPortraits captions={captions} />
   <Section spacing="sm" labelledby="members-heading">
     <div class="flex flex-col items-start gap-6 border-t border-border pt-10 md:flex-row md:items-center md:justify-between">
       <div>

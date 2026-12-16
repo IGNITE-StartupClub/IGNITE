@@ -113,6 +113,7 @@ type Saved =
   | 'duplicate'
   | 'teamLocked'
   | 'birthdayMissing'
+  | 'portraitTaken'
 
 export interface NetworkToolStore {
   /** The Netzwerk as the member sees it (networkState). */

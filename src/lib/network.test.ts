@@ -35,6 +35,7 @@ import {
   parsePersonPatch,
   parsePersonSave,
   parseTag,
+  portraitCaption,
   publicView,
   seedTagId,
   semesterStartsBetween,
@@ -343,6 +344,29 @@ test('the public view follows the level and never carries mail or phone', () => 
   assert.equal(full.headline, 'Gründer')
   assert.equal(JSON.stringify(full).includes('b@a.de'), false)
   assert.equal('phone' in full, false)
+})
+
+test('the portrait caption shows studies and LinkedIn only at a level that names them', () => {
+  const person = { firstName: 'Ben', lastName: 'A', major: 'IBAE', linkedin: 'https://linkedin.com/in/b', email: 'b@a.de' }
+  assert.equal(portraitCaption(person), null)
+  assert.equal(portraitCaption({ ...person, publicLevel: 'hidden' }), null)
+  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'name' }), { name: 'Ben A', study: '', linkedin: '' })
+  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'text' }), { name: 'Ben A', study: '', linkedin: '' })
+  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'profile' }), {
+    name: 'Ben A',
+    study: 'IBAE',
+    linkedin: 'https://linkedin.com/in/b',
+  })
+  // `full` never promised the study programme.
+  assert.equal(portraitCaption({ ...person, publicLevel: 'full' })?.study, '')
+  assert.equal(portraitCaption({ publicLevel: 'profile' }), null)
+})
+
+test('only members pick a portrait, by its two-digit number', () => {
+  assert.deepEqual(parsePersonPatch({ portrait: '03' }, 'member'), { portrait: '03' })
+  assert.deepEqual(parsePersonPatch({ portrait: '' }, 'member'), { portrait: '' })
+  for (const portrait of ['3', '003', 'x1', 3]) assert.equal(parsePersonPatch({ portrait }, 'member'), null)
+  assert.equal(parsePersonPatch({ portrait: '03' }, 'external')?.portrait, undefined)
 })
 
 test('semesters count on at 1 April and 1 October', () => {

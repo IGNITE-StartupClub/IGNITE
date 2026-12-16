@@ -8,8 +8,8 @@ const order = ['board', 'ignite-relations', 'ignite-marketing']
 test('groups portraits in team order and keeps the listed order inside a team', () => {
   const groups = groupPortraits(files, { 'ignite-relations': ['03', '01'], board: ['02'] }, order)
   assert.deepEqual(groups, [
-    { id: 'board', portraits: ['b'] },
-    { id: 'ignite-relations', portraits: ['c', 'a'] },
+    { id: 'board', portraits: [{ number: '02', file: 'b' }] },
+    { id: 'ignite-relations', portraits: [{ number: '03', file: 'c' }, { number: '01', file: 'a' }] },
   ])
 })
 
@@ -25,8 +25,8 @@ test('refuses a portrait in two teams', () => {
 test('shows a board portrait in one team as well, but not in two', () => {
   const groups = groupPortraits(files, { board: ['01'], 'ignite-relations': ['01', '02', '03'] }, order)
   assert.deepEqual(groups, [
-    { id: 'board', portraits: ['a'] },
-    { id: 'ignite-relations', portraits: ['a', 'b', 'c'] },
+    { id: 'board', portraits: [{ number: '01', file: 'a' }] },
+    { id: 'ignite-relations', portraits: [{ number: '01', file: 'a' }, { number: '02', file: 'b' }, { number: '03', file: 'c' }] },
   ])
   const twice = { board: ['01'], 'ignite-relations': ['01', '02', '03'], 'ignite-marketing': ['01'] }
   assert.throws(() => groupPortraits(files, twice, order), /01 is in two teams/)
