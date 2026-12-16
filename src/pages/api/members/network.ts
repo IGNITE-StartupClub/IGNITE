@@ -63,6 +63,7 @@ const STATUS: Record<string, number> = {
   invalid: 400,
   birthdayMissing: 400,
   portraitTaken: 409,
+  portraitTeam: 403,
   forbidden: 403,
   teamLocked: 403,
   adminAlumni: 409,

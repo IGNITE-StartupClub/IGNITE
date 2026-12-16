@@ -13,7 +13,15 @@
  */
 import React, { useId, useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
-import { CRM_TEAMS, OPEN_FOR, PERSON_RELATIONS, PUBLIC_LEVELS, QUESTIONS, similarPeople } from '../../../lib/network'
+import {
+  CRM_TEAMS,
+  mayPickPortrait,
+  OPEN_FOR,
+  PERSON_RELATIONS,
+  PUBLIC_LEVELS,
+  QUESTIONS,
+  similarPeople,
+} from '../../../lib/network'
 import { changedFields } from '../../../lib/liveUpdates'
 import { Field, fill, FormDialog, PRIMARY_BUTTON, TOOL_BUTTON } from '../memberUi'
 import PhotoCropper from '../PhotoCropper.jsx'
@@ -225,13 +233,19 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
   const asksConsent = kind === 'alumni' && (adding || (!account && startKind === 'external'))
   const dirty = JSON.stringify(values) !== JSON.stringify(opened) || (adding && listed)
   const shows = (key) => key in values
-  // The portraits of the person's own team first, so they find theirs at once.
+  // Only the portraits the server accepts (and the one picked already), the person's own team first.
   const portraitGroup = person?.position === 'board' ? 'board' : values.team
-  const portraitOrder = Object.keys(ctx.portraits).sort(
-    (a, b) =>
-      ctx.portraits[b].teams.includes(portraitGroup) - ctx.portraits[a].teams.includes(portraitGroup) ||
-      a.localeCompare(b),
-  )
+  const portraitOrder = Object.keys(ctx.portraits)
+    .filter(
+      (number) =>
+        number === opened.portrait ||
+        mayPickPortrait(ctx.portraits[number].teams, { team: values.team, position: person?.position }, viewer),
+    )
+    .sort(
+      (a, b) =>
+        ctx.portraits[b].teams.includes(portraitGroup) - ctx.portraits[a].teams.includes(portraitGroup) ||
+        a.localeCompare(b),
+    )
 
   const text = (field, { type = 'text', placeholder, maxLength = 120, required = false, label, hint } = {}) => (
     <Field id={`${id}-${field}`} label={label ?? f[field]} hint={hint}>
@@ -788,7 +802,7 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
                 {['', ...portraitOrder].map((number) => (
                   <label
                     key={number || 'none'}
-                    className="relative flex aspect-[6/7] cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-border text-sm text-fg-muted has-[:checked]:ring-4 has-[:checked]:ring-primary has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus"
+                    className="relative flex aspect-[6/7] cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-border text-sm text-fg-muted has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus has-[:checked]:ring-4 has-[:checked]:ring-primary"
                   >
                     <input
                       type="radio"

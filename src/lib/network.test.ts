@@ -35,6 +35,7 @@ import {
   parsePersonPatch,
   parsePersonSave,
   parseTag,
+  mayPickPortrait,
   portraitCaption,
   publicView,
   seedTagId,
@@ -360,6 +361,19 @@ test('the portrait caption shows studies and LinkedIn only at a level that names
   // `full` never promised the study programme.
   assert.equal(portraitCaption({ ...person, publicLevel: 'full' })?.study, '')
   assert.equal(portraitCaption({ publicLevel: 'profile' }), null)
+})
+
+test('members pick only portraits of their own team, board portraits only the board', () => {
+  const marketing = { team: 'ignite-marketing', position: 'member' }
+  assert.equal(mayPickPortrait(['ignite-marketing'], marketing, member), true)
+  assert.equal(mayPickPortrait(['ignite-hr'], marketing, member), false)
+  assert.equal(mayPickPortrait(['board', 'ignite-marketing'], marketing, member), false)
+  assert.equal(mayPickPortrait(['ignite-marketing'], { position: 'member' }, member), false)
+  assert.equal(mayPickPortrait(['board', 'ignite-hr'], { position: 'board' }, member), true)
+  assert.equal(mayPickPortrait(['ignite-hr'], { position: 'board' }, member), false)
+  // The CRM teams assign any portrait that exists.
+  assert.equal(mayPickPortrait(['ignite-hr'], marketing, relations), true)
+  assert.equal(mayPickPortrait([], marketing, relations), false)
 })
 
 test('only members pick a portrait, by its two-digit number', () => {

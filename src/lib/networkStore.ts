@@ -56,6 +56,7 @@ import {
   personRelations,
   type EventFields,
   type EventRole,
+  mayPickPortrait,
   portraitCaption,
   type PortraitCaption,
 } from './network'
@@ -639,6 +640,7 @@ type SaveResult =
   | 'teamLocked'
   | 'birthdayMissing'
   | 'portraitTaken'
+  | 'portraitTeam'
 
 /**
  * Changes the given fields of a person. `raw` is checked against the person's kind here, because only the store
@@ -705,7 +707,10 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
 
   const { people, members } = await collections()
   if (changes.portrait) {
-    if (!Object.values(portraitTeams).flat().includes(changes.portrait)) return 'invalid'
+    const groups = Object.keys(portraitTeams).filter((group) => portraitTeams[group].includes(changes.portrait!))
+    if (!groups.length) return 'invalid'
+    const person = { team: changes.team ?? account?.team, position: account?.position }
+    if (!mayPickPortrait(groups, person, viewer)) return 'portraitTeam'
     const owner = await people.findOne({ portrait: changes.portrait, _id: { $ne: doc._id } }, { projection: { _id: 1 } })
     if (owner) return 'portraitTaken'
   }

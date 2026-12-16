@@ -1973,7 +1973,7 @@ export const memberArea = {
           full: 'Name, Foto, Tätigkeit, Organisation, Infotext, Zeit bei IGNITE und LinkedIn.',
         },
         portrait: 'Foto auf der Community-Seite',
-        portraitHint: 'Wähl das Foto, auf dem du zu sehen bist. Erst dann steht dein Name darunter, nach spätestens zehn Minuten.',
+        portraitHint: 'Wähl das Foto, auf dem du zu sehen bist. Zur Auswahl stehen die Fotos deines Teams. Erst dann steht dein Name darunter, nach spätestens zehn Minuten.',
         portraitNone: 'Keins',
         // {number} is replaced.
         portraitOption: 'Foto {number}',
@@ -2048,6 +2048,7 @@ export const memberArea = {
         unknown: 'Diesen Eintrag gibt es nicht mehr. Lade die Seite neu.',
         duplicate: 'Diese E-Mail-Adresse gehört schon zu einer anderen Person, oder den Namen gibt es schon.',
         teamLocked: 'Dieses Team trägt nur ein Admin ein.',
+        portraitTeam: 'Du kannst nur ein Foto deines eigenen Teams wählen. Fehlt deins, melde dich beim Vorstand.',
         portraitTaken: 'Dieses Foto hat schon jemand anderes ausgewählt. Wenn du darauf zu sehen bist, melde dich beim Vorstand.',
         birthdayMissing: 'Bitte trag deinen Geburtstag ein. Er ist für Mitglieder ein Pflichtfeld.',
         becameAlumni: 'Ist jetzt Alumni.',

@@ -846,6 +846,22 @@ export function publicView(person: Partial<PersonFields> & { publicLevel?: Publi
   }
 }
 
+/**
+ * Whether the viewer may put this member's name below a portrait. `groups` are the portrait's groups (team ids and
+ * `board`). A member picks only among the portraits of their own team, and a board portrait only as a board member, so
+ * nobody puts their name below just any face. The CRM teams may assign every portrait, also to correct a wrong one.
+ */
+export const mayPickPortrait = (
+  groups: readonly string[],
+  person: { team?: string; position?: string },
+  viewer: Viewer,
+): boolean =>
+  groups.length > 0 &&
+  (isCrm(viewer) ||
+    (person.position === 'board'
+      ? groups.includes('board')
+      : !!person.team && groups.includes(person.team) && !groups.includes('board')))
+
 export interface PortraitCaption {
   name: string
   study: string
