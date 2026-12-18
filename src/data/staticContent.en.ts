@@ -1767,6 +1767,19 @@ export const memberArea = {
       addMenuEvent: 'Event',
       addMenuEventHint: 'An event that people of the network took part in',
       manageTags: 'Manage tags',
+      // The CRM teams assign the portraits of the Community page (PortraitAssign.jsx). {…} is replaced.
+      portraitAdmin: {
+        button: 'Assign photos',
+        heading: 'Photos of the Community page',
+        text: 'Pick who is shown below each photo. It saves at once; name and study programme appear on the Community page within ten minutes.',
+        progress: '{assigned} of {total} assigned',
+        close: 'Close',
+        photo: 'Photo {number}',
+        none: 'Nobody',
+        others: 'Other members',
+        hasOther: '{name} (now photo {number})',
+        failed: 'Photo {number}: {reason}',
+      },
       openProfile: 'Open profile of {name}',
       profile: {
         label: 'Profile of {name}',

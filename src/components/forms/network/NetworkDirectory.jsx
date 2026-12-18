@@ -20,6 +20,7 @@ import {
   ChevronDown,
   Copy,
   FileSpreadsheet,
+  Images,
   Plus,
   SlidersHorizontal,
   Tags,
@@ -50,6 +51,7 @@ import { Chip, fill, Menu, PRIMARY_BUTTON, SearchField, TOOL_BUTTON } from '../m
 import { Avatar, FilterMenu, Guard, RemovableChip, SOFT_BADGE, STRONG_BADGE } from './networkUi'
 import ProfileView, { ProfileActions } from './ProfileView.jsx'
 import PersonForm from './PersonForm.jsx'
+import PortraitAssign from './PortraitAssign.jsx'
 import { OrgBody, OrgCard, OrgForm, TagAdmin } from './OrgViews.jsx'
 import { EventBody, EventCard, EventForm } from './EventViews.jsx'
 import '../forms.css'
@@ -185,6 +187,7 @@ export default function NetworkDirectory({
   const orgForm = useRef(null)
   const eventForm = useRef(null)
   const tagAdmin = useRef(null)
+  const portraitAdmin = useRef(null)
   // The CRM teams add and keep contacts (network.ts isCrm); the server checks every action again.
   const crm = isCrm(viewer)
 
@@ -680,6 +683,12 @@ export default function NetworkDirectory({
             </div>
           )}
         </Menu>
+      )}
+      {crm && view === 'people' && (
+        <button type="button" className={TOOL_BUTTON} onClick={() => portraitAdmin.current.showModal()}>
+          <Images aria-hidden="true" className="h-4 w-4" />
+          {copy.portraitAdmin.button}
+        </button>
       )}
       {viewer.role === 'admin' && (
         <button type="button" className={TOOL_BUTTON} onClick={() => tagAdmin.current.showModal()}>
@@ -1194,6 +1203,7 @@ export default function NetworkDirectory({
         </Guard>
       )}
       {viewer.role === 'admin' && <TagAdmin dialogRef={tagAdmin} ctx={ctx} usage={usage} />}
+      {crm && view === 'people' && <PortraitAssign dialogRef={portraitAdmin} ctx={ctx} people={data.people} />}
     </div>
   )
 }
