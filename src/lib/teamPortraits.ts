@@ -25,23 +25,20 @@ export const byPortraitNumber = <T>(files: Record<string, T>): Map<string, T> =>
 
 /**
  * Returns one group per team in `order`. Throws when a portrait has no team, has two, or a team names a portrait that
- * does not exist, so a new or removed photo cannot silently vanish from the page. Only a board portrait may also be in
- * one team, the one that board member is responsible for.
+ * does not exist, so a new or removed photo cannot silently vanish from the page and nobody shows twice.
  */
 export function groupPortraits<T>(files: Record<string, T>, teams: PortraitTeams, order: readonly string[]): PortraitGroup<T>[] {
   const byNumber = byPortraitNumber(files)
-  const onBoard = new Set<string>()
-  const inTeam = new Set<string>()
+  const seen = new Set<string>()
   for (const [team, numbers] of Object.entries(teams)) {
     if (!order.includes(team)) throw new Error(`Unknown team for portraits: ${team}`)
     for (const number of numbers) {
       if (!byNumber.has(number)) throw new Error(`No file for portrait ${number} (team ${team})`)
-      const seen = team === BOARD_GROUP ? onBoard : inTeam
       if (seen.has(number)) throw new Error(`Portrait ${number} is in two teams`)
       seen.add(number)
     }
   }
-  const missing = [...byNumber.keys()].filter((number) => !onBoard.has(number) && !inTeam.has(number)).sort()
+  const missing = [...byNumber.keys()].filter((number) => !seen.has(number)).sort()
   if (missing.length) throw new Error(`Portraits without a team: ${missing.join(', ')}`)
   return order
     .filter((id) => teams[id]?.length)
