@@ -868,12 +868,15 @@ export interface PortraitCaption {
   linkedin: string
 }
 
-/** What stands below a member's portrait on the Community page, or null when they do not appear by name. */
-export function portraitCaption(person: Parameters<typeof publicView>[0]): PortraitCaption | null {
-  const view = publicView(person)
-  const name = view ? `${view.firstName} ${view.lastName}`.trim() : ''
-  if (!view || !name) return null
-  return { name, study: 'study' in view ? view.study : '', linkedin: 'linkedin' in view ? view.linkedin : '' }
+/**
+ * What stands below a member's portrait on the Community page: name, study programme and LinkedIn, as far as the
+ * profile has them, or null without a name. Every member who has a portrait appears by name, whatever their level for
+ * other public pages (decided 2026-12-18). Mail and phone never leave.
+ */
+export function portraitCaption(person: Pick<Partial<PersonFields>, 'firstName' | 'lastName' | 'major' | 'linkedin'>): PortraitCaption | null {
+  const name = `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim()
+  if (!name) return null
+  return { name, study: person.major ?? '', linkedin: person.linkedin ?? '' }
 }
 
 // ---------------------------------------------------------------------------------------------------------------

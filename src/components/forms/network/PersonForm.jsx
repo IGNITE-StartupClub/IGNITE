@@ -792,7 +792,7 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
               </label>
             ))}
           </div>
-          {shows('portrait') && values.publicLevel !== 'hidden' && (
+          {shows('portrait') && (
             <fieldset className="fieldset gap-2 border-0 p-0" aria-describedby={`${id}-portrait-hint`}>
               <legend className="mb-1 text-sm">{f.portrait}</legend>
               <p id={`${id}-portrait-hint`} className="form-note">

@@ -1963,8 +1963,8 @@ export const memberArea = {
         introducedOn: 'am',
         owners: 'Betreut von',
         nextStep: 'Nächster Schritt',
-        publicHint: 'Nur mit Zustimmung der Person. Mail und Telefon erscheinen nie öffentlich. Bei Mitgliedern gilt es für die Community-Seite, weitere Seiten sind in Vorbereitung.',
-        publicHintOwn: 'Du entscheidest, ob und wie du auf der IGNITE-Website erscheinst, zum Beispiel mit Namen unter deinem Foto auf der Community-Seite. Mail und Telefon erscheinen nie öffentlich.',
+        publicHint: 'Nur mit Zustimmung der Person. Mail und Telefon erscheinen nie öffentlich. Gilt für öffentliche Profilseiten, die in Vorbereitung sind. Unter ihrem Foto auf der Community-Seite stehen Mitglieder unabhängig davon mit Namen und Studiengang.',
+        publicHintOwn: 'Du entscheidest, ob und wie du auf öffentlichen Profilseiten der IGNITE-Website erscheinst, die in Vorbereitung sind. Unter deinem Foto auf der Community-Seite stehen dein Name und Studiengang unabhängig davon. Mail und Telefon erscheinen nie öffentlich.',
         publicLevels: {
           hidden: 'Nicht sichtbar',
           name: 'Nur Name',
@@ -1980,7 +1980,7 @@ export const memberArea = {
           full: 'Name, Foto, Tätigkeit, Organisation, Infotext, Zeit bei IGNITE und LinkedIn.',
         },
         portrait: 'Foto auf der Community-Seite',
-        portraitHint: 'Wähl das Foto, auf dem du zu sehen bist. Zur Auswahl stehen die Fotos deines Teams. Erst dann steht dein Name darunter, nach spätestens zehn Minuten.',
+        portraitHint: 'Wähl das Foto, auf dem du zu sehen bist. Zur Auswahl stehen die Fotos deines Teams. Darunter stehen dann dein Name, dein Studiengang und, falls eingetragen, dein LinkedIn-Profil, nach spätestens zehn Minuten.',
         portraitNone: 'Keins',
         // {number} is replaced.
         portraitOption: 'Foto {number}',

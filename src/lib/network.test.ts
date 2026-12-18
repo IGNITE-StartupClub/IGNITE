@@ -347,20 +347,12 @@ test('the public view follows the level and never carries mail or phone', () => 
   assert.equal('phone' in full, false)
 })
 
-test('the portrait caption shows studies and LinkedIn only at a level that names them', () => {
+test('the portrait caption names every member with name, study programme and LinkedIn as far as filled in', () => {
   const person = { firstName: 'Ben', lastName: 'A', major: 'IBAE', linkedin: 'https://linkedin.com/in/b', email: 'b@a.de' }
-  assert.equal(portraitCaption(person), null)
-  assert.equal(portraitCaption({ ...person, publicLevel: 'hidden' }), null)
-  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'name' }), { name: 'Ben A', study: '', linkedin: '' })
-  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'text' }), { name: 'Ben A', study: '', linkedin: '' })
-  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'profile' }), {
-    name: 'Ben A',
-    study: 'IBAE',
-    linkedin: 'https://linkedin.com/in/b',
-  })
-  // `full` never promised the study programme.
-  assert.equal(portraitCaption({ ...person, publicLevel: 'full' })?.study, '')
-  assert.equal(portraitCaption({ publicLevel: 'profile' }), null)
+  assert.deepEqual(portraitCaption(person), { name: 'Ben A', study: 'IBAE', linkedin: 'https://linkedin.com/in/b' })
+  assert.deepEqual(portraitCaption({ firstName: 'Ben', lastName: 'A' }), { name: 'Ben A', study: '', linkedin: '' })
+  assert.equal(JSON.stringify(portraitCaption(person)).includes('b@a.de'), false)
+  assert.equal(portraitCaption({ major: 'IBAE' }), null)
 })
 
 test('members pick only portraits of their own team, board portraits only the board', () => {

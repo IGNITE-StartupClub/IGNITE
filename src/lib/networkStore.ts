@@ -478,16 +478,13 @@ export async function accountBirthdays(): Promise<{ memberId: string; monthDay: 
 }
 
 /**
- * The captions of the portraits on the public Community page, by portrait number: active members who picked their
- * portrait and agreed to appear by name (portraitCaption). Only the fields a caption may show are read.
+ * The captions of the portraits on the public Community page, by portrait number: every active member whose portrait
+ * is assigned (portraitCaption). Only the fields a caption may show are read.
  */
 export async function portraitCaptions(): Promise<Record<string, PortraitCaption>> {
   const { people, members } = await collections()
   const docs = await people
-    .find(
-      { portrait: { $gt: '' }, publicLevel: { $exists: true, $ne: 'hidden' } },
-      { projection: { portrait: 1, publicLevel: 1, major: 1, linkedin: 1 } },
-    )
+    .find({ portrait: { $gt: '' } }, { projection: { portrait: 1, major: 1, linkedin: 1 } })
     .toArray()
   const ids = docs.flatMap((doc) => memberIdOf(doc._id) ?? [])
   const accounts = await members
@@ -504,7 +501,6 @@ export async function portraitCaptions(): Promise<Record<string, PortraitCaption
         portraitCaption({
           firstName: account.firstName,
           lastName: account.lastName,
-          publicLevel: doc.publicLevel,
           major: unlock(doc.major, doc._id, 'major'),
           linkedin: unlock(doc.linkedin, doc._id, 'linkedin'),
         })
