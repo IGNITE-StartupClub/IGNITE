@@ -876,7 +876,27 @@ export interface PortraitCaption {
 export function portraitCaption(person: Pick<Partial<PersonFields>, 'firstName' | 'lastName' | 'major' | 'linkedin'>): PortraitCaption | null {
   const name = `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim()
   if (!name) return null
-  return { name, study: person.major ?? '', linkedin: person.linkedin ?? '' }
+  return { name, study: studyName(person.major ?? ''), linkedin: person.linkedin ?? '' }
+}
+
+/** Study programmes members type in several ways, each with the one name the website shows. */
+const STUDY_NAMES: Record<string, string> = {
+  ibae: 'International Business Administration & Entrepreneurship',
+  'international business administration and entrepreneurship': 'International Business Administration & Entrepreneurship',
+  'international business administration & entrepreneurship': 'International Business Administration & Entrepreneurship',
+}
+
+/**
+ * The study programme as the website shows it: known abbreviations and spellings get one name, and a
+ * double degree typed with ";", "/" or "+" reads "A · B". Anything unknown stays as the member typed it.
+ */
+export function studyName(major: string): string {
+  return major
+    .split(/\s*[;/+]\s*/)
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => STUDY_NAMES[part.toLowerCase().replace(/\s+/g, ' ')] ?? part)
+    .join(' · ')
 }
 
 // ---------------------------------------------------------------------------------------------------------------

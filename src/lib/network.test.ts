@@ -37,6 +37,7 @@ import {
   parseTag,
   mayPickPortrait,
   portraitCaption,
+  studyName,
   publicView,
   seedTagId,
   semesterStartsBetween,
@@ -349,10 +350,21 @@ test('the public view follows the level and never carries mail or phone', () => 
 
 test('the portrait caption names every member with name, study programme and LinkedIn as far as filled in', () => {
   const person = { firstName: 'Ben', lastName: 'A', major: 'IBAE', linkedin: 'https://linkedin.com/in/b', email: 'b@a.de' }
-  assert.deepEqual(portraitCaption(person), { name: 'Ben A', study: 'IBAE', linkedin: 'https://linkedin.com/in/b' })
+  assert.deepEqual(portraitCaption(person), { name: 'Ben A', study: 'International Business Administration & Entrepreneurship', linkedin: 'https://linkedin.com/in/b' })
   assert.deepEqual(portraitCaption({ firstName: 'Ben', lastName: 'A' }), { name: 'Ben A', study: '', linkedin: '' })
   assert.equal(JSON.stringify(portraitCaption(person)).includes('b@a.de'), false)
   assert.equal(portraitCaption({ major: 'IBAE' }), null)
+})
+
+test('study programmes show one name for every spelling', () => {
+  const ibae = 'International Business Administration & Entrepreneurship'
+  assert.equal(studyName('IBAE'), ibae)
+  assert.equal(studyName('Ibae'), ibae)
+  assert.equal(studyName(' international business  administration and Entrepreneurship '), ibae)
+  assert.equal(studyName('International Business Administration & Entrepreneurship; Psychologie'), `${ibae} · Psychologie`)
+  assert.equal(studyName('IBAE / Psychologie'), `${ibae} · Psychologie`)
+  assert.equal(studyName('Umweltwissenschaften'), 'Umweltwissenschaften')
+  assert.equal(studyName(''), '')
 })
 
 test('members pick only portraits of their own team, board portraits only the board', () => {
