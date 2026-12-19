@@ -1,6 +1,6 @@
 /**
  * What the Community page (/subscribe, /en/subscribe) needs per request: the portrait captions and how long Vercel's
- * edge may keep the page. Withdrawn consent disappears after at most ten minutes, as the privacy policy says, so there
+ * edge may keep the page. A name taken off disappears after at most ten minutes, as the privacy policy says, so there
  * is no stale-while-revalidate. When the database fails, the page shows the portraits without names and is not cached.
  */
 import { logError } from './errorLog'

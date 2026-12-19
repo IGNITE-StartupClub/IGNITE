@@ -1767,6 +1767,19 @@ export const memberArea = {
       addMenuEvent: 'Event',
       addMenuEventHint: 'An event that people of the network took part in',
       manageTags: 'Manage tags',
+      // The CRM teams assign the portraits of the Community page (PortraitAssign.jsx). {…} is replaced.
+      portraitAdmin: {
+        button: 'Assign photos',
+        heading: 'Photos of the Community page',
+        text: 'Pick who is shown below each photo. It saves at once; name and study programme appear on the Community page within ten minutes.',
+        progress: '{assigned} of {total} assigned',
+        close: 'Close',
+        photo: 'Photo {number}',
+        none: 'Nobody',
+        others: 'Other members',
+        hasOther: '{name} (now photo {number})',
+        failed: 'Photo {number}: {reason}',
+      },
       openProfile: 'Open profile of {name}',
       profile: {
         label: 'Profile of {name}',
@@ -1956,8 +1969,8 @@ export const memberArea = {
         introducedOn: 'on',
         owners: 'Looked after by',
         nextStep: 'Next step',
-        publicHint: 'Only with the person’s consent. Email and phone never appear publicly. For members it applies to the Community page, further pages are being prepared.',
-        publicHintOwn: 'You decide whether and how you appear on the IGNITE website, for example by name below your photo on the Community page. Email and phone never appear publicly.',
+        publicHint: 'Only with the person’s consent. Email and phone never appear publicly. Applies to public profile pages, which are being prepared. Members appear below their photo on the Community page with name and study programme regardless.',
+        publicHintOwn: 'You decide whether and how you appear on public profile pages of the IGNITE website, which are being prepared. Your name and study programme appear below your photo on the Community page regardless. Email and phone never appear publicly.',
         publicLevels: {
           hidden: 'Not visible',
           name: 'Name only',
@@ -1973,7 +1986,7 @@ export const memberArea = {
           full: 'Name, photo, position, organisation, info text, time at IGNITE and LinkedIn.',
         },
         portrait: 'Photo on the Community page',
-        portraitHint: 'Pick the photo that shows you. You can choose from the photos of your team. Only then does your name appear below it, within ten minutes.',
+        portraitHint: 'Pick the photo that shows you. You can choose from the photos of your team. Your name, study programme and, if filled in, your LinkedIn profile then appear below it, within ten minutes.',
         portraitNone: 'None',
         // {number} is replaced.
         portraitOption: 'Photo {number}',
