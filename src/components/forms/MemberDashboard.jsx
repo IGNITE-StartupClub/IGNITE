@@ -136,12 +136,70 @@ function EventCard({ copy, event, eventsComplete, openCount, url, projectUrl }) 
   )
 }
 
+function WelcomeChecklist({ steps, copy }) {
+  const [items, setItems] = useState(steps)
+  const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
+
+  async function toggle(id, done) {
+    if (saving) return
+    setItems(items.map((item) => (item.id === id ? { ...item, done } : item)))
+    setSaving(true)
+    setFailed(false)
+    try {
+      const response = await fetch('/api/members/onboarding', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'welcome', step: id, done }),
+      })
+      if (!response.ok) throw new Error('Could not update checklist: ' + response.status)
+    } catch (error) {
+      console.error(error)
+      setItems(items)
+      setFailed(true)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <>
+      <h2 id="my-tasks" className="flex items-center justify-between gap-2 px-6 pb-4 pt-6 text-[24px] font-semibold tracking-tight">
+        {copy.heading}
+        <span aria-live="polite" className="text-sm text-accent">{items.filter((item) => item.done).length} / {items.length}</span>
+      </h2>
+      <ul className="flex-1">
+        {items.map(({ id, url, done }) => (
+          <li key={id} className={ROW + ' flex items-center gap-2 border-t border-border py-1 pl-3 pr-6'}>
+            <label className="grid h-12 w-12 shrink-0 cursor-pointer place-items-center">
+              <input
+                type="checkbox"
+                className="h-5 w-5 accent-primary"
+                aria-label={copy[id]}
+                checked={done}
+                aria-disabled={saving}
+                onChange={(event) => toggle(id, event.target.checked)}
+              />
+            </label>
+            <a href={url} className="flex min-h-12 flex-1 items-center justify-between gap-2 font-medium text-fg no-underline hover:underline">
+              <span className={done ? 'text-fg-muted line-through' : ''}>{copy[id]}</span>
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0 text-accent" />
+            </a>
+          </li>
+        ))}
+      </ul>
+      {failed && <p role="alert" className="px-6 py-3 text-danger">{copy.error}</p>}
+    </>
+  )
+}
+
 export default function MemberDashboard({
   copy,
   welcome,
   name,
   team,
   tasks,
+  steps,
   unassigned,
   today,
   event,
@@ -149,6 +207,7 @@ export default function MemberDashboard({
   links,
   children,
 }) {
+  const showSteps = steps.some((step) => !step.done)
   const [doneIds, setDoneIds] = useState(() => new Set())
   const [failed, setFailed] = useState(false)
 
@@ -208,41 +267,49 @@ export default function MemberDashboard({
             </p>
           )}
         </div>
-        <ul className="relative grid min-w-0 flex-[0_1_620px] grid-cols-3 gap-[clamp(8px,1vw,14px)]">
-          <Figure value={figures.open} label={copy.figures.open} url={links.mine} />
-          <Figure value={figures.week} label={copy.figures.week} url={links.week} />
-          <Figure
-            value={figures.overdue}
-            label={copy.figures.overdue}
-            url={links.overdue}
-            alert={figures.overdue > 0}
-          />
-        </ul>
+        {!showSteps && (
+          <ul className="relative grid min-w-0 flex-[0_1_620px] grid-cols-3 gap-[clamp(8px,1vw,14px)]">
+            <Figure value={figures.open} label={copy.figures.open} url={links.mine} />
+            <Figure value={figures.week} label={copy.figures.week} url={links.week} />
+            <Figure
+              value={figures.overdue}
+              label={copy.figures.overdue}
+              url={links.overdue}
+              alert={figures.overdue > 0}
+            />
+          </ul>
+        )}
       </section>
 
       {children}
 
       <div className="flex flex-wrap items-stretch gap-7">
         <section aria-labelledby="my-tasks" className="flex min-w-0 flex-[999_1_560px] flex-col overflow-hidden rounded-card border border-border bg-card">
-          <h2 id="my-tasks" className="px-6 pb-4 pt-6 text-[24px] font-semibold tracking-tight">
-            {copy.next.heading}
-          </h2>
-          {tasks.length ? (
-            <ul className="flex-1">
-              {tasks.slice(0, NEXT_TASKS).map((task) => (
-                <TaskRow
-                  key={task.id}
-                  task={task}
-                  done={doneIds.has(task.id)}
-                  today={today}
-                  copy={copy.next}
-                  projectUrl={`${links.project}#${task.private ? task.id : task.projectId}`}
-                  onToggle={toggle}
-                />
-              ))}
-            </ul>
+          {showSteps ? (
+            <WelcomeChecklist steps={steps} copy={copy.checklist} />
           ) : (
-            <p className="flex-1 border-t border-border p-6 text-fg-muted">{copy.next.empty}</p>
+            <>
+              <h2 id="my-tasks" className="px-6 pb-4 pt-6 text-[24px] font-semibold tracking-tight">
+                {copy.next.heading}
+              </h2>
+              {tasks.length ? (
+                <ul className="flex-1">
+                  {tasks.slice(0, NEXT_TASKS).map((task) => (
+                    <TaskRow
+                      key={task.id}
+                      task={task}
+                      done={doneIds.has(task.id)}
+                      today={today}
+                      copy={copy.next}
+                      projectUrl={`${links.project}#${task.private ? task.id : task.projectId}`}
+                      onToggle={toggle}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="flex-1 border-t border-border p-6 text-fg-muted">{copy.next.empty}</p>
+              )}
+            </>
           )}
           {failed && (
             <p role="alert" className="border-t border-border px-6 py-3 text-sm text-danger">

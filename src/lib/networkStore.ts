@@ -14,9 +14,11 @@
  */
 import { randomUUID } from 'node:crypto'
 import { ObjectId } from 'mongodb'
+import { monthDayOf } from './birthdays'
 import { berlinDay } from './contacts'
 import { emailFingerprint, fieldKeys, open, seal, type FieldKeys } from './fieldCrypto'
 import { listRevision, revisionOf } from './liveUpdates'
+import { portraitTeams } from '../data/teamPortraits'
 import { database, displayName, retireToAlumni, savePosition, setUpInBackground } from './members'
 import { photoPath } from './emailSignature'
 import { parseTeam } from './tasks'
@@ -54,6 +56,9 @@ import {
   personRelations,
   type EventFields,
   type EventRole,
+  mayPickPortrait,
+  portraitCaption,
+  type PortraitCaption,
 } from './network'
 
 const EXTERNAL_TTL_MS = 3 * 365 * 24 * 3600 * 1000
@@ -124,6 +129,8 @@ interface PersonDoc {
   contactShared?: boolean
   /** How the person may appear on the public website (network.ts PUBLIC_LEVELS); missing reads as hidden. */
   publicLevel?: PublicLevel
+  /** Number of the member's portrait on the Community page; each belongs to one member (unique index). */
+  portrait?: string
   publicText?: string
   /** When the level left `hidden`, by which member, and how the consent was given (sealed note). */
   publicConsent?: { at: Date; by: string; note: string } | null
@@ -181,6 +188,9 @@ async function collections() {
         db.collection(PEOPLE).createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
         db.collection(PEOPLE).createIndex({ updatedAt: -1 }),
         db.collection(PEOPLE).createIndex({ emailHash: 1 }),
+        db
+          .collection(PEOPLE)
+          .createIndex({ portrait: 1 }, { unique: true, partialFilterExpression: { portrait: { $gt: '' } } }),
         db.collection('network_orgs').createIndex({ updatedAt: -1 }),
         db.collection('network_tags').createIndex({ updatedAt: -1 }),
         db.collection('network_tags').createIndex({ category: 1, key: 1 }),
@@ -307,6 +317,7 @@ function openDoc(doc: PersonDoc): Partial<PersonFields> {
   for (const key of ['semester', 'igniteFrom', 'igniteTo'] as const) plain[key] = doc[key] ?? null
   plain.contactShared = doc.contactShared === true
   plain.publicLevel = doc.publicLevel ?? 'hidden'
+  plain.portrait = doc.portrait ?? ''
   plain.publicNote = unlock(doc.publicConsent?.note, doc._id, 'publicConsent.note')
   return plain as Partial<PersonFields>
 }
@@ -449,6 +460,54 @@ export async function networkRevision(): Promise<string> {
   )
 }
 
+/**
+ * Month and day (MM-DD) of every birthday on the profile of a login, for the calendars of the tasks module
+ * (MemberTasksPage keeps the active members of its directory). The year never leaves the Netzwerk. Every signed-in
+ * member sees birthdays anyway (decided 2026-12-09).
+ */
+export async function accountBirthdays(): Promise<{ memberId: string; monthDay: string }[]> {
+  const { people } = await collections()
+  const docs = await people
+    .find({ _id: { $regex: /^m-/ }, birthday: { $exists: true } }, { projection: { _id: 1, birthday: 1 } })
+    .toArray()
+  return docs.flatMap((doc) => {
+    const memberId = memberIdOf(doc._id)
+    const monthDay = monthDayOf(unlock(doc.birthday, doc._id, 'birthday'))
+    return memberId && monthDay ? [{ memberId, monthDay }] : []
+  })
+}
+
+/**
+ * The captions of the portraits on the public Community page, by portrait number: every active member whose portrait
+ * is assigned (portraitCaption). Only the fields a caption may show are read.
+ */
+export async function portraitCaptions(): Promise<Record<string, PortraitCaption>> {
+  const { people, members } = await collections()
+  const docs = await people
+    .find({ portrait: { $gt: '' } }, { projection: { portrait: 1, major: 1, linkedin: 1 } })
+    .toArray()
+  const ids = docs.flatMap((doc) => memberIdOf(doc._id) ?? [])
+  const accounts = await members
+    .find({ _id: { $in: ids.map((id) => new ObjectId(id)) }, position: { $ne: 'alumni' } })
+    .project<MemberDoc>({ email: 1, firstName: 1, lastName: 1 })
+    .toArray()
+  const byId = new Map(accounts.map((account) => [account._id.toHexString(), account]))
+  return Object.fromEntries(
+    docs.flatMap((doc) => {
+      const account = byId.get(memberIdOf(doc._id) ?? '')
+      // The name the Netzwerk and the portrait dialog show, so whoever assigned the portrait saw this very name.
+      const caption =
+        account &&
+        portraitCaption({
+          ...accountNames(account),
+          major: unlock(doc.major, doc._id, 'major'),
+          linkedin: unlock(doc.linkedin, doc._id, 'linkedin'),
+        })
+      return caption ? [[doc.portrait!, caption]] : []
+    }),
+  )
+}
+
 /** Everything the Netzwerk page shows, cut to what this viewer may see, and its revision. */
 export async function networkState(viewer: Viewer) {
   const { people, orgs, tags, members, photos, events } = await collections()
@@ -575,6 +634,8 @@ type SaveResult =
   | 'duplicate'
   | 'teamLocked'
   | 'birthdayMissing'
+  | 'portraitTaken'
+  | 'portraitTeam'
 
 /**
  * Changes the given fields of a person. `raw` is checked against the person's kind here, because only the store
@@ -640,6 +701,14 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
   if (emailHash && (await emailTaken(emailHash, doc._id))) return 'duplicate'
 
   const { people, members } = await collections()
+  if (changes.portrait) {
+    const groups = Object.keys(portraitTeams).filter((group) => portraitTeams[group].includes(changes.portrait!))
+    if (!groups.length) return 'invalid'
+    const person = { team: changes.team ?? account?.team, position: account?.position }
+    if (!mayPickPortrait(groups, person, viewer)) return 'portraitTeam'
+    const owner = await people.findOne({ portrait: changes.portrait, _id: { $ne: doc._id } }, { projection: { _id: 1 } })
+    if (owner) return 'portraitTaken'
+  }
   const now = new Date()
   const { firstName, lastName, team, publicNote, ...profile } = changes
   const nextKind = profile.kind ?? kind

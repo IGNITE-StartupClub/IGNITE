@@ -1,9 +1,13 @@
 ---
 import StartupWeekPage from '../../views/StartupWeekPage.astro'
+import { loadStartupWeeks, WEEK_CACHE } from '../../lib/startupWeekStore'
 
-// Rendered per request so the week switches by date without a deploy; the edge cache keeps it to a few calls an hour.
 export const prerender = false
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=86400')
+
+const { editions, complete } = await loadStartupWeeks()
+// Cached at the edge for at most ten minutes, so a week published through the MCP tools shows soon. Not cached when
+// its data is incomplete.
+Astro.response.headers.set('Cache-Control', complete ? WEEK_CACHE : 'no-store')
 ---
 
-<StartupWeekPage />
+<StartupWeekPage editions={editions} />

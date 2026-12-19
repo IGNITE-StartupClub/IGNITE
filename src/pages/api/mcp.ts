@@ -17,7 +17,9 @@ import {
   saveOrg,
   savePerson,
 } from '../../lib/networkStore'
-import { networkTools, type NetworkToolStore } from '../../lib/networkTools'
+import { networkTools, writesForOthers, type NetworkToolStore } from '../../lib/networkTools'
+import { publishDraft, saveDraft, storedWeeks } from '../../lib/startupWeekStore'
+import { startupWeekTools } from '../../lib/startupWeekTools'
 import { loadTaskEvents } from '../../lib/taskEvents'
 import { addTask, createProject, sessionActor, sharedWorkspace, updateTask, type TaskActor } from '../../lib/tasksStore'
 import { taskTools, type TaskToolStore } from '../../lib/taskTools'
@@ -91,6 +93,13 @@ export const ALL: APIRoute = async ({ request, url }) => {
     const tools = [
       ...taskTools(actor.id, toolStore(actor, member.team ?? '')),
       ...networkTools(viewer, networkToolStore(viewer)),
+      ...(writesForOthers(viewer)
+        ? startupWeekTools({
+            weeks: storedWeeks,
+            saveDraft: (start, events) => saveDraft(start, events, viewer.id),
+            publish: (start, version) => publishDraft(start, version, viewer.id),
+          })
+        : []),
     ]
     const answer = await handleMessage(message, tools)
     return answer ? json(200, answer) : new Response(null, { status: 202 })

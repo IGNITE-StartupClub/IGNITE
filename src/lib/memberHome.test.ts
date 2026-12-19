@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
+  HOME_FILTERS,
+  filterHomeTasks,
+  isHomeFilter,
+  parseStep,
+  welcomeSteps,
   afterTicks,
   dayDate,
   dayLabel,
@@ -250,4 +255,29 @@ test('parseProfile needs both names and a real team', () => {
   assert.equal(parseProfile({ ...profile, team: 'ignite-unknown' }), null)
   assert.equal(parseProfile({ ...profile, firstName: '' }), null)
   assert.equal(parseProfile(null), null)
+})
+
+test('dashboard filters show exactly the counted tasks, including private deadlines', () => {
+  const tasks = openTasks([project('p', [task('a'), task('b', { due: TODAY })])], ME, TODAY, [privateTask('c', { due: '2026-11-01' })])
+  const all = [...tasks, { ...tasks[0], id: 'dropped', group: 'dropped' as const }, { ...tasks[0], id: 'done', group: 'done' as const }]
+  for (const filter of HOME_FILTERS) {
+    assert.equal(filterHomeTasks(all, filter).length, homeFigures(tasks)[filter])
+  }
+  assert.deepEqual(filterHomeTasks(all, 'week').map((item) => item.id), ['b'])
+  assert.deepEqual(filterHomeTasks(all, 'overdue').map((item) => item.id), ['c'])
+  assert.equal(isHomeFilter('done'), false)
+  assert.equal(isHomeFilter(null), false)
+})
+
+test('checklist accepts only known steps and explicit check or uncheck actions', () => {
+  assert.deepEqual(parseStep({ step: 'profile', done: true }), { step: 'profile', done: true })
+  assert.deepEqual(parseStep({ step: 'team', done: false }), { step: 'team', done: false })
+  assert.equal(parseStep({ step: 'crm', done: true }), null)
+  assert.equal(parseStep({ step: 'profile', done: 'false' }), null)
+  assert.equal(parseStep(null), null)
+})
+
+test('only members with calendar access are prompted to subscribe', () => {
+  assert.deepEqual(welcomeSteps(true), ['team', 'signature', 'profile', 'connections', 'storage'])
+  assert.deepEqual(welcomeSteps(false), ['team', 'signature', 'profile', 'events', 'storage'])
 })

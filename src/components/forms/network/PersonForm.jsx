@@ -13,7 +13,15 @@
  */
 import React, { useId, useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
-import { CRM_TEAMS, OPEN_FOR, PERSON_RELATIONS, PUBLIC_LEVELS, QUESTIONS, similarPeople } from '../../../lib/network'
+import {
+  CRM_TEAMS,
+  mayPickPortrait,
+  OPEN_FOR,
+  PERSON_RELATIONS,
+  PUBLIC_LEVELS,
+  QUESTIONS,
+  similarPeople,
+} from '../../../lib/network'
 import { changedFields } from '../../../lib/liveUpdates'
 import { Field, fill, FormDialog, PRIMARY_BUTTON, TOOL_BUTTON } from '../memberUi'
 import PhotoCropper from '../PhotoCropper.jsx'
@@ -55,6 +63,7 @@ const EMPTY = {
   kind: 'external',
   contactShared: false,
   publicLevel: 'hidden',
+  portrait: '',
   publicText: '',
   publicNote: '',
 }
@@ -84,6 +93,7 @@ function fieldsFor(kind, account, care = false) {
       'linkedin',
       'email',
       'phone',
+      'portrait',
       ...PUBLIC,
     ]
   const base = [
@@ -223,6 +233,19 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
   const asksConsent = kind === 'alumni' && (adding || (!account && startKind === 'external'))
   const dirty = JSON.stringify(values) !== JSON.stringify(opened) || (adding && listed)
   const shows = (key) => key in values
+  // Only the portraits the server accepts (and the one picked already), the person's own team first.
+  const portraitGroup = person?.position === 'board' ? 'board' : values.team
+  const portraitOrder = Object.keys(ctx.portraits)
+    .filter(
+      (number) =>
+        number === opened.portrait ||
+        mayPickPortrait(ctx.portraits[number].teams, { team: values.team, position: person?.position }, viewer),
+    )
+    .sort(
+      (a, b) =>
+        ctx.portraits[b].teams.includes(portraitGroup) - ctx.portraits[a].teams.includes(portraitGroup) ||
+        a.localeCompare(b),
+    )
 
   const text = (field, { type = 'text', placeholder, maxLength = 120, required = false, label, hint } = {}) => (
     <Field id={`${id}-${field}`} label={label ?? f[field]} hint={hint}>
@@ -769,6 +792,41 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
               </label>
             ))}
           </div>
+          {shows('portrait') && (
+            <fieldset className="fieldset gap-2 border-0 p-0" aria-describedby={`${id}-portrait-hint`}>
+              <legend className="mb-1 text-sm">{f.portrait}</legend>
+              <p id={`${id}-portrait-hint`} className="form-note">
+                {f.portraitHint}
+              </p>
+              <div className="grid max-h-72 grid-cols-4 gap-2 overflow-y-auto p-1 sm:grid-cols-6">
+                {['', ...portraitOrder].map((number) => (
+                  <label
+                    key={number || 'none'}
+                    className="relative flex aspect-[6/7] cursor-pointer items-center justify-center overflow-hidden rounded-lg border border-border text-sm text-fg-muted has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-focus has-[:checked]:ring-4 has-[:checked]:ring-primary"
+                  >
+                    <input
+                      type="radio"
+                      name={`${id}-portrait`}
+                      className="sr-only"
+                      checked={values.portrait === number}
+                      disabled={!decides}
+                      onChange={() => setValue('portrait', number)}
+                    />
+                    {number ? (
+                      <img
+                        src={ctx.portraits[number].src}
+                        alt={fill(f.portraitOption, { number })}
+                        loading="lazy"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      f.portraitNone
+                    )}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
           {(values.publicLevel === 'text' || values.publicLevel === 'full') &&
             area('publicText', { maxLength: 500, rows: 3, hint: f.publicTextHint })}
           {values.publicLevel !== 'hidden' &&

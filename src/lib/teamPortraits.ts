@@ -10,7 +10,7 @@ export type PortraitTeams = Record<string, readonly string[]>
 
 export interface PortraitGroup<T> {
   id: string
-  portraits: T[]
+  portraits: { number: string; file: T }[]
 }
 
 const numberOf = (path: string): string => {
@@ -19,24 +19,28 @@ const numberOf = (path: string): string => {
   return match[1]
 }
 
+/** The files by portrait number. */
+export const byPortraitNumber = <T>(files: Record<string, T>): Map<string, T> =>
+  new Map(Object.entries(files).map(([path, file]) => [numberOf(path), file]))
+
 /**
  * Returns one group per team in `order`. Throws when a portrait has no team, has two, or a team names a portrait that
- * does not exist, so a new or removed photo cannot silently vanish from the page.
+ * does not exist, so a new or removed photo cannot silently vanish from the page and nobody shows twice.
  */
 export function groupPortraits<T>(files: Record<string, T>, teams: PortraitTeams, order: readonly string[]): PortraitGroup<T>[] {
-  const byNumber = new Map(Object.entries(files).map(([path, file]) => [numberOf(path), file]))
-  const assigned = new Set<string>()
+  const byNumber = byPortraitNumber(files)
+  const seen = new Set<string>()
   for (const [team, numbers] of Object.entries(teams)) {
     if (!order.includes(team)) throw new Error(`Unknown team for portraits: ${team}`)
     for (const number of numbers) {
       if (!byNumber.has(number)) throw new Error(`No file for portrait ${number} (team ${team})`)
-      if (assigned.has(number)) throw new Error(`Portrait ${number} is in two teams`)
-      assigned.add(number)
+      if (seen.has(number)) throw new Error(`Portrait ${number} is in two teams`)
+      seen.add(number)
     }
   }
-  const missing = [...byNumber.keys()].filter((number) => !assigned.has(number)).sort()
+  const missing = [...byNumber.keys()].filter((number) => !seen.has(number)).sort()
   if (missing.length) throw new Error(`Portraits without a team: ${missing.join(', ')}`)
   return order
     .filter((id) => teams[id]?.length)
-    .map((id) => ({ id, portraits: teams[id].map((number) => byNumber.get(number) as T) }))
+    .map((id) => ({ id, portraits: teams[id].map((number) => ({ number, file: byNumber.get(number) as T })) }))
 }

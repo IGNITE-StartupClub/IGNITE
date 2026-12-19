@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { addDays, berlinDay, currentEdition, editionProblems, isPast, sortEvents } from './startupWeek.ts'
+import { addDays, berlinDay, currentEdition, editionProblems, isPast, mergeEditions, monthWeeks, sortEvents, whatsappText } from './startupWeek.ts'
 
 const edition = (start: string) => ({ start, events: [{ date: start }] })
 const KW46 = edition('2026-11-09')
@@ -63,4 +63,35 @@ test('sortEvents orders by day, then time, all-day events first', () => {
 test('isPast marks days before today only', () => {
   assert.equal(isPast({ date: '2026-11-10' }, '2026-11-11'), true)
   assert.equal(isPast({ date: '2026-11-11' }, '2026-11-11'), false)
+})
+
+test('monthWeeks fills December 2026 up to full weeks', () => {
+  const { month, weeks } = monthWeeks('2026-12-14')
+  assert.equal(month, '2026-12')
+  assert.equal(weeks.length, 5)
+  assert.deepEqual([weeks[0][0], weeks[4][6]], ['2026-11-30', '2027-01-03'])
+  assert.equal(weeks[2][0], '2026-12-14')
+})
+
+test('monthWeeks always contains the week, also across months and years', () => {
+  for (let start = '2026-11-02'; start < '2028-02-01'; start = addDays(start, 7)) {
+    assert.ok(monthWeeks(start).weeks.some((week) => week[0] === start), start)
+  }
+  assert.equal(monthWeeks('2026-12-28').month, '2026-12')
+  assert.equal(monthWeeks('2026-06-29').month, '2026-07')
+})
+
+test('mergeEditions lets the database replace the file of the same week', () => {
+  const stored = { start: '2026-11-09', events: [{ date: '2026-11-10' }] }
+  assert.deepEqual(mergeEditions([KW47, KW46], [stored]), [stored, KW47])
+})
+
+test('whatsappText writes the weekly post', () => {
+  const de = { title: 'Frühstück', text: 'Wir frühstücken.', place: 'Utopia, Lüneburg', note: 'Kostenlos' }
+  const text = whatsappText({
+    start: '2026-12-28',
+    events: [{ date: '2026-12-29', time: '10:00', emoji: '🥐', host: 'Utopia', url: 'https://example.com', de, en: de }],
+  })
+  assert.match(text, /^🚀 \*Deine Startup-Woche\* \| 28\. Dezember.*3\. Januar/)
+  assert.ok(text.includes('*Di 29.12. · 10:00*\n🥐 *Frühstück* · Utopia, Lüneburg · Kostenlos\nWir frühstücken.\n👉 https://example.com'))
 })

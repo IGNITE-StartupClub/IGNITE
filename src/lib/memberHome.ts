@@ -80,10 +80,17 @@ export function openTasks(projects: HomeProject[], me: string, today: string, pr
   return [...shared, ...own].sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999'))
 }
 
+export const HOME_FILTERS = ['open', 'week', 'overdue'] as const
+type HomeFilter = (typeof HOME_FILTERS)[number]
+export const isHomeFilter = (value: unknown): value is HomeFilter => HOME_FILTERS.some((filter) => filter === value)
+
+export const filterHomeTasks = <T extends Pick<HomeTask, 'group'>>(tasks: T[], filter: HomeFilter): T[] =>
+  tasks.filter(({ group }) => (filter === 'open' ? group !== 'done' && group !== 'dropped' : group === filter))
+
 export const homeFigures = (tasks: Pick<HomeTask, 'group'>[]) => ({
   open: tasks.length,
-  week: tasks.filter((task) => task.group === 'week').length,
-  overdue: tasks.filter((task) => task.group === 'overdue').length,
+  week: filterHomeTasks(tasks, 'week').length,
+  overdue: filterHomeTasks(tasks, 'overdue').length,
 })
 
 /**
@@ -162,4 +169,16 @@ export function parseProfile(input: unknown): { firstName: string; lastName: str
   const name = parseName(input)
   const team = parseTeam((input as { team?: unknown } | null)?.team)
   return name && team ? { ...name, team } : null
+}
+
+const WELCOME_STEPS = ['team', 'signature', 'profile', 'connections', 'events', 'storage'] as const
+export type WelcomeStep = (typeof WELCOME_STEPS)[number]
+
+export const welcomeSteps = (canSubscribe: boolean): WelcomeStep[] =>
+  WELCOME_STEPS.filter((step) => step !== (canSubscribe ? 'events' : 'connections'))
+
+export function parseStep(input: unknown) {
+  const { step, done } = (input ?? {}) as { step?: unknown; done?: unknown }
+  const id = WELCOME_STEPS.find((item) => item === step)
+  return id && typeof done === 'boolean' ? { step: id, done } : null
 }

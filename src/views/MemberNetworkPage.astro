@@ -11,11 +11,13 @@ import MemberNetworkLayout from '../layouts/MemberNetworkLayout.astro'
 import NetworkDirectory from '../components/forms/network/NetworkDirectory.jsx'
 import { getCopy } from '../data/copy'
 import { teamNames } from '../data/openTeams'
+import { portraitTeams } from '../data/teamPortraits'
 import { berlinDay } from '../lib/contacts'
 import { resolveLocale } from '../lib/i18n'
 import { memberPagePath } from '../lib/memberAuth'
 import { DIVISIONS } from '../lib/network'
 import { networkState } from '../lib/networkStore'
+import { byPortraitNumber } from '../lib/teamPortraits'
 
 interface Props {
   view: 'people' | 'orgs' | 'events'
@@ -28,6 +30,16 @@ const member = Astro.locals.member!
 const viewer = { id: member.id, role: member.role, position: member.position, team: member.team ?? '' }
 const { revision, ...state } = await networkState(viewer)
 const names = teamNames(openTeams)
+// The portraits of the Community page, from which members pick theirs in the profile form.
+const files = byPortraitNumber(
+  import.meta.glob<ImageMetadata>('../assets/photos/team/*.jpg', { eager: true, import: 'default' }),
+)
+const portraits = Object.fromEntries(
+  [...files].map(([number, { src }]) => [
+    number,
+    { src, teams: Object.keys(portraitTeams).filter((team) => portraitTeams[team].includes(number)) },
+  ]),
+)
 const teams = openTeams.map(({ id }) => ({ id, name: names[id], division: DIVISIONS[id] ?? '' }))
 ---
 
@@ -42,6 +54,7 @@ const teams = openTeams.map(({ id }) => ({ id, name: names[id], division: DIVISI
     viewer={viewer}
     view={view}
     teams={teams}
+    portraits={portraits}
     paths={{
       people: memberPagePath('network', locale),
       orgs: memberPagePath('organisations', locale),

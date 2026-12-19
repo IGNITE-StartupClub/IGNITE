@@ -35,6 +35,9 @@ import {
   parsePersonPatch,
   parsePersonSave,
   parseTag,
+  mayPickPortrait,
+  portraitCaption,
+  studyName,
   publicView,
   seedTagId,
   semesterStartsBetween,
@@ -343,6 +346,45 @@ test('the public view follows the level and never carries mail or phone', () => 
   assert.equal(full.headline, 'Gründer')
   assert.equal(JSON.stringify(full).includes('b@a.de'), false)
   assert.equal('phone' in full, false)
+})
+
+test('the portrait caption names every member with name, study programme and LinkedIn as far as filled in', () => {
+  const person = { firstName: 'Ben', lastName: 'A', major: 'IBAE', linkedin: 'https://linkedin.com/in/b', email: 'b@a.de' }
+  assert.deepEqual(portraitCaption(person), { name: 'Ben A', study: 'International Business Administration & Entrepreneurship', linkedin: 'https://linkedin.com/in/b' })
+  assert.deepEqual(portraitCaption({ firstName: 'Ben', lastName: 'A' }), { name: 'Ben A', study: '', linkedin: '' })
+  assert.equal(JSON.stringify(portraitCaption(person)).includes('b@a.de'), false)
+  assert.equal(portraitCaption({ major: 'IBAE' }), null)
+})
+
+test('study programmes show one name for every spelling', () => {
+  const ibae = 'International Business Administration & Entrepreneurship'
+  assert.equal(studyName('IBAE'), ibae)
+  assert.equal(studyName('Ibae'), ibae)
+  assert.equal(studyName(' international business  administration and Entrepreneurship '), ibae)
+  assert.equal(studyName('International Business Administration & Entrepreneurship; Psychologie'), `${ibae} · Psychologie`)
+  assert.equal(studyName('IBAE / Psychologie'), `${ibae} · Psychologie`)
+  assert.equal(studyName('Umweltwissenschaften'), 'Umweltwissenschaften')
+  assert.equal(studyName(''), '')
+})
+
+test('members pick only portraits of their own team, board portraits only the board', () => {
+  const marketing = { team: 'ignite-marketing', position: 'member' }
+  assert.equal(mayPickPortrait(['ignite-marketing'], marketing, member), true)
+  assert.equal(mayPickPortrait(['ignite-hr'], marketing, member), false)
+  assert.equal(mayPickPortrait(['board', 'ignite-marketing'], marketing, member), false)
+  assert.equal(mayPickPortrait(['ignite-marketing'], { position: 'member' }, member), false)
+  assert.equal(mayPickPortrait(['board', 'ignite-hr'], { position: 'board' }, member), true)
+  assert.equal(mayPickPortrait(['ignite-hr'], { position: 'board' }, member), false)
+  // The CRM teams assign any portrait that exists.
+  assert.equal(mayPickPortrait(['ignite-hr'], marketing, relations), true)
+  assert.equal(mayPickPortrait([], marketing, relations), false)
+})
+
+test('only members pick a portrait, by its two-digit number', () => {
+  assert.deepEqual(parsePersonPatch({ portrait: '03' }, 'member'), { portrait: '03' })
+  assert.deepEqual(parsePersonPatch({ portrait: '' }, 'member'), { portrait: '' })
+  for (const portrait of ['3', '003', 'x1', 3]) assert.equal(parsePersonPatch({ portrait }, 'member'), null)
+  assert.equal(parsePersonPatch({ portrait: '03' }, 'external')?.portrait, undefined)
 })
 
 test('semesters count on at 1 April and 1 October', () => {
