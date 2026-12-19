@@ -58,6 +58,7 @@ import {
   type EventRole,
   mayPickPortrait,
   portraitCaption,
+  storedPublicLevel,
   type PortraitCaption,
 } from './network'
 
@@ -129,6 +130,8 @@ interface PersonDoc {
   contactShared?: boolean
   /** How the person may appear on the public website (network.ts PUBLIC_LEVELS); missing reads as hidden. */
   publicLevel?: PublicLevel
+  /** Members on the level `first`: still show the teamlead line (network.ts portraitCaption). */
+  publicTeamlead?: boolean
   /** Number of the member's portrait on the Community page; each belongs to one member (unique index). */
   portrait?: string
   publicText?: string
@@ -299,7 +302,7 @@ function nested(set: Record<string, unknown>): Record<string, unknown> {
 }
 
 /** The plain profile of a stored person. */
-function openDoc(doc: PersonDoc): Partial<PersonFields> {
+function openDoc(doc: PersonDoc, kind: PersonKind = doc.kind): Partial<PersonFields> {
   const plain: Record<string, unknown> = {}
   for (const field of SEALED) plain[field] = unlock(doc[field], doc._id, field)
   plain.answers = Object.fromEntries(
@@ -316,7 +319,9 @@ function openDoc(doc: PersonDoc): Partial<PersonFields> {
   plain.relations = personRelations(doc.relations)
   for (const key of ['semester', 'igniteFrom', 'igniteTo'] as const) plain[key] = doc[key] ?? null
   plain.contactShared = doc.contactShared === true
-  plain.publicLevel = doc.publicLevel ?? 'hidden'
+  // Members without a stored level have the default `full` (storedPublicLevel).
+  plain.publicLevel = storedPublicLevel(doc.publicLevel, kind)
+  plain.publicTeamlead = doc.publicTeamlead === true
   plain.portrait = doc.portrait ?? ''
   plain.publicNote = unlock(doc.publicConsent?.note, doc._id, 'publicConsent.note')
   return plain as Partial<PersonFields>
@@ -359,8 +364,8 @@ function personSummary(
   photoId: string | undefined,
   today: string,
 ) {
-  const plain = openDoc(doc)
   const kind = account ? kindOfAccount(account) : doc.kind
+  const plain = openDoc(doc, kind)
   const rights = { kind, memberId: doc.memberId, createdBy: doc.createdBy }
   const names = account ? accountNames(account) : { firstName: plain.firstName ?? '', lastName: plain.lastName ?? '' }
   const own = doc.memberId === viewer.id
@@ -484,7 +489,7 @@ export async function accountBirthdays(): Promise<{ memberId: string; monthDay: 
 export async function portraitCaptions(): Promise<Record<string, PortraitCaption>> {
   const { people, members } = await collections()
   const docs = await people
-    .find({ portrait: { $gt: '' } }, { projection: { portrait: 1, major: 1, linkedin: 1 } })
+    .find({ portrait: { $gt: '' } }, { projection: { portrait: 1, major: 1, linkedin: 1, publicLevel: 1, publicTeamlead: 1 } })
     .toArray()
   const ids = docs.flatMap((doc) => memberIdOf(doc._id) ?? [])
   const accounts = await members
@@ -502,6 +507,8 @@ export async function portraitCaptions(): Promise<Record<string, PortraitCaption
           ...accountNames(account),
           major: unlock(doc.major, doc._id, 'major'),
           linkedin: unlock(doc.linkedin, doc._id, 'linkedin'),
+          publicLevel: doc.publicLevel,
+          publicTeamlead: doc.publicTeamlead === true,
         })
       return caption ? [[doc.portrait!, caption]] : []
     }),
@@ -658,7 +665,7 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
   if (!(await knownReferences(patch, doc._id))) return 'invalid'
   if (
     patch.team !== undefined &&
-    (!account || account.position === 'board' || account.position === 'alumni' || parseTeam(patch.team) === null)
+    (!account || account.position === 'alumni' || parseTeam(patch.team) === null)
   )
     return 'invalid'
   // The CRM teams carry rights, so only admins move someone into them; leaving is free.
@@ -671,7 +678,7 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
     return 'teamLocked'
 
   // Only what differs from the stored profile.
-  const stored = { ...openDoc(doc), ...(account ? accountNames(account) : {}), team: account?.team ?? '' }
+  const stored = { ...openDoc(doc, kind), ...(account ? accountNames(account) : {}), team: account?.team ?? '' }
   const changes: Partial<PersonFields> = {}
   for (const [key, value] of Object.entries(patch) as [keyof PersonFields, unknown][]) {
     if (key === 'answers') {
@@ -712,13 +719,15 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
   const now = new Date()
   const { firstName, lastName, team, publicNote, ...profile } = changes
   const nextKind = profile.kind ?? kind
-  const level = profile.publicLevel ?? doc.publicLevel ?? 'hidden'
+  const level = profile.publicLevel ?? stored.publicLevel ?? 'hidden'
+  // A member's default level is no recorded consent; only a choice (by them, or a CRM team with the note) is.
+  const recordsConsent = kind !== 'member' || profile.publicLevel !== undefined || publicNote !== undefined
   if (account) {
     const names = { ...(firstName !== undefined && { firstName }), ...(lastName !== undefined && { lastName }) }
     if (Object.keys(names).length) await members.updateOne({ _id: account._id }, { $set: names })
     if (team !== undefined)
       await members.updateOne(
-        { _id: account._id, position: { $nin: ['board', 'alumni'] } },
+        { _id: account._id, position: { $ne: 'alumni' } },
         team ? { $set: { team } } : { $unset: { team: '' } },
       )
   } else {
@@ -734,7 +743,8 @@ export async function savePerson(id: string, raw: unknown, viewer: Viewer): Prom
     // The consent is recorded when the level leaves `hidden`, and goes with it.
     ...(level === 'hidden'
       ? doc.publicConsent && { publicConsent: null }
-      : (!doc.publicConsent || publicNote !== undefined) && {
+      : recordsConsent &&
+        (!doc.publicConsent || publicNote !== undefined) && {
           publicConsent: {
             at: doc.publicConsent?.at ?? now,
             by: doc.publicConsent?.by ?? viewer.id,

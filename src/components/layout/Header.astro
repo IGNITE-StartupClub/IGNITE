@@ -207,7 +207,7 @@ const isCurrent = (url: string) => url !== '#' && (currentPath === trim(url) || 
                 {/* The NetworkDirectory island opens the own profile form for this hash. */}
                 <a class="panel-link" href={`${networkUrl}#profil`}>{memberNav.myProfile}</a>
               </li>
-              {member.position !== 'board' && !alumni && (
+              {!alumni && (
                 <li style="--i: 2">
                   <a class="panel-link" href={`${memberHome}?team`}>{memberNav.settings}</a>
                 </li>

@@ -391,16 +391,16 @@ export async function saveName(email: string, firstName: string, lastName: strin
   await members.updateOne({ email }, { $set: { firstName, lastName } })
 }
 
-/** Sets the member's team; '' takes them out of their team. The board has none, so its members stay untouched. */
+/** Sets the member's team; '' takes them out of their team. Board members belong to a team too (decided 2026-12-19). */
 export async function saveTeam(email: string, team: TeamChoice): Promise<void> {
   const { members } = await collections()
-  await members.updateOne({ email, position: { $ne: 'board' } }, team ? { $set: { team } } : { $unset: { team: '' } })
+  await members.updateOne({ email }, team ? { $set: { team } } : { $unset: { team: '' } })
 }
 
-/** Sets the position; joining the board ends the team membership. */
+/** Sets the position; the team stays, also when someone joins the board (decided 2026-12-19). */
 export async function savePosition(email: string, position: MemberPosition): Promise<void> {
   const { members } = await collections()
-  await members.updateOne({ email }, position === 'board' ? { $set: { position }, $unset: { team: '' } } : { $set: { position } })
+  await members.updateOne({ email }, { $set: { position } })
 }
 
 export async function saveWelcomeStep(email: string, step: WelcomeStep, done: boolean): Promise<void> {

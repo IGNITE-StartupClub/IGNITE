@@ -39,6 +39,7 @@ import {
   portraitCaption,
   studyName,
   publicView,
+  storedPublicLevel,
   seedTagId,
   semesterStartsBetween,
   tagKey,
@@ -350,10 +351,41 @@ test('the public view follows the level and never carries mail or phone', () => 
 
 test('the portrait caption names every member with name, study programme and LinkedIn as far as filled in', () => {
   const person = { firstName: 'Ben', lastName: 'A', major: 'IBAE', linkedin: 'https://linkedin.com/in/b', email: 'b@a.de' }
-  assert.deepEqual(portraitCaption(person), { name: 'Ben A', study: 'International Business Administration & Entrepreneurship', linkedin: 'https://linkedin.com/in/b' })
-  assert.deepEqual(portraitCaption({ firstName: 'Ben', lastName: 'A' }), { name: 'Ben A', study: '', linkedin: '' })
+  assert.deepEqual(portraitCaption(person), { name: 'Ben A', study: 'International Business Administration & Entrepreneurship', linkedin: 'https://linkedin.com/in/b', showLead: true })
+  assert.deepEqual(portraitCaption({ firstName: 'Ben', lastName: 'A' }), { name: 'Ben A', study: '', linkedin: '', showLead: true })
   assert.equal(JSON.stringify(portraitCaption(person)).includes('b@a.de'), false)
   assert.equal(portraitCaption({ major: 'IBAE' }), null)
+})
+
+test('members choose what stands below their portrait, with the full caption as default', () => {
+  const person = { firstName: 'Ben', lastName: 'A', major: 'IBAE', linkedin: 'https://linkedin.com/in/b' }
+  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'first' }), { name: 'Ben', study: '', linkedin: '', showLead: false })
+  assert.equal(portraitCaption({ ...person, publicLevel: 'first', publicTeamlead: true })?.showLead, true)
+  assert.deepEqual(portraitCaption({ ...person, publicLevel: 'hidden' }), { name: '', study: '', linkedin: '', showLead: false })
+  // Earlier choices: name only reads as first name only, everything else as the default.
+  assert.equal(portraitCaption({ ...person, publicLevel: 'name' })?.name, 'Ben')
+  assert.equal(portraitCaption({ ...person, publicLevel: 'profile' })?.name, 'Ben A')
+  assert.equal(storedPublicLevel(undefined, 'member'), 'full')
+  assert.equal(storedPublicLevel(undefined, 'alumni'), 'hidden')
+  assert.equal(storedPublicLevel('first', 'external'), 'hidden')
+  assert.deepEqual(parsePersonPatch({ publicLevel: 'first', publicTeamlead: true }, 'member'), { publicLevel: 'first', publicTeamlead: true })
+  assert.equal(parsePersonPatch({ publicLevel: 'profile' }, 'member'), null)
+  assert.equal(parsePersonPatch({ publicText: 'Hallo' }, 'member'), null)
+  assert.equal(parsePersonPatch({ publicLevel: 'first' }, 'alumni'), null)
+  assert.equal(publicView({ firstName: 'Ben', publicLevel: 'first' }), null)
+})
+
+test('board members stand under the board and again in their team', () => {
+  const chair = { id: 'b', kind: 'member', position: 'board', team: 'ignite-hr', firstName: 'Bea' } as ListedPerson
+  const plain = { id: 'p', kind: 'member', position: 'member', team: 'ignite-hr', firstName: 'Pia' } as ListedPerson
+  const groups = groupPeople([chair, plain], 'team', ['ignite-hr'])
+  assert.deepEqual(
+    groups.map((g) => [g.key, g.people.map((p) => p.id)]),
+    [
+      ['board', ['b']],
+      ['ignite-hr', ['b', 'p']],
+    ],
+  )
 })
 
 test('study programmes show one name for every spelling', () => {

@@ -199,7 +199,29 @@ export const PRIVATE_CONTACT = ['email', 'phone'] as const
  * Mail and phone are never public.
  */
 export const PUBLIC_LEVELS = ['hidden', 'name', 'profile', 'text', 'full'] as const
-export type PublicLevel = (typeof PUBLIC_LEVELS)[number]
+/**
+ * Active members choose from their own levels (decided with Siri on 2026-12-19), which set what stands below their
+ * portrait on the Community page: `full` is the default and shows the full name, study programme, LinkedIn (when
+ * entered) and the teamlead line; `first` only the first name, the teamlead line only with `publicTeamlead`; `hidden`
+ * nothing, not even the teamlead line. Members who disagree with the default change it in their profile.
+ */
+export const MEMBER_PUBLIC_LEVELS = ['full', 'first', 'hidden'] as const
+export type PublicLevel = (typeof PUBLIC_LEVELS)[number] | 'first'
+
+/**
+ * The level of a person as stored, read for their kind. A member without a stored level has the default `full`;
+ * earlier member choices map to the nearest new level that shows no more than they chose: `name` (name only) becomes
+ * `first`, `profile`, `text` and `full` become `full`, `hidden` stays. Everyone else keeps PUBLIC_LEVELS, `hidden` by
+ * default.
+ */
+export function storedPublicLevel(level: string | undefined | null, kind: PersonKind | undefined): PublicLevel {
+  if (kind === 'member') {
+    if (level === 'hidden' || level === 'first') return level
+    if (level === 'name') return 'first'
+    return 'full'
+  }
+  return (PUBLIC_LEVELS as readonly string[]).includes(level ?? '') ? (level as PublicLevel) : 'hidden'
+}
 
 // ---------------------------------------------------------------------------------------------------------------
 // Parsing
@@ -392,6 +414,8 @@ export interface PersonFields {
   portrait: string
   /** The short text the public website shows from the level `text` on. */
   publicText: string
+  /** Members on the level `first`: still show the teamlead line below their portrait. */
+  publicTeamlead: boolean
   /** How the consent was given, for people added by hand ("per Mail am …"). */
   publicNote: string
 }
@@ -433,7 +457,8 @@ const PERSON_PARSERS: Parsers<PersonFields> = {
   nextStep: (value) => text(value, 300),
   kind: (value) => choice(value, ['external', 'alumni'] as const),
   contactShared: flag,
-  publicLevel: (value) => choice(value, PUBLIC_LEVELS),
+  publicLevel: (value) => choice(value, [...PUBLIC_LEVELS, 'first'] as const),
+  publicTeamlead: flag,
   portrait: (value) => (value === '' || (typeof value === 'string' && /^\d{2}$/.test(value)) ? value : INVALID),
   publicText: (value) => text(value, 500),
   publicNote: (value) => text(value, 300),
@@ -461,7 +486,17 @@ const COMMON = [
   'publicText',
   'publicNote',
 ] as const
-const MEMBER_ONLY = ['team', 'memberSince', 'major', 'minor', 'semester', 'answers', 'birthday', 'portrait'] as const
+const MEMBER_ONLY = [
+  'team',
+  'memberSince',
+  'major',
+  'minor',
+  'semester',
+  'answers',
+  'birthday',
+  'portrait',
+  'publicTeamlead',
+] as const
 const ALUMNI_ONLY = [
   'igniteFrom',
   'igniteTo',
@@ -521,6 +556,12 @@ export function parsePersonPatch(input: unknown, kind: PersonKind): Partial<Pers
     if (parsed === INVALID) return null
     patch[key] = parsed
   }
+  // Members have levels of their own (MEMBER_PUBLIC_LEVELS) and no infotext; the others keep PUBLIC_LEVELS.
+  if (patch.publicLevel !== undefined) {
+    const levels: readonly string[] = kind === 'member' ? MEMBER_PUBLIC_LEVELS : PUBLIC_LEVELS
+    if (!levels.includes(patch.publicLevel as string)) return null
+  }
+  if (kind === 'member' && patch.publicText !== undefined) return null
   if (!Object.keys(patch).length || !validIgniteTime(patch)) return null
   return patch as Partial<PersonFields>
 }
@@ -770,7 +811,14 @@ export const seesContact = (person: PersonRights & { contactShared?: boolean }, 
   person.memberId === viewer.id || isCrm(viewer) || person.kind === 'member' || person.contactShared === true
 
 /** What the person or the CRM teams decide (mayDecide). */
-const DECIDED: readonly (keyof PersonFields)[] = ['contactShared', 'publicLevel', 'portrait', 'publicText', 'publicNote']
+const DECIDED: readonly (keyof PersonFields)[] = [
+  'contactShared',
+  'publicLevel',
+  'portrait',
+  'publicText',
+  'publicNote',
+  'publicTeamlead',
+]
 
 /**
  * The part of a patch the viewer may write. The CRM side is for the CRM teams; the kind only changes for people added
@@ -826,7 +874,8 @@ export function viewFor<T extends Omit<Partial<PersonFields>, 'kind'> & PersonRi
  */
 export function publicView(person: Partial<PersonFields> & { publicLevel?: PublicLevel }) {
   const level = person.publicLevel ?? 'hidden'
-  if (level === 'hidden') return null
+  // `first` is a member level, which only sets the portrait caption (portraitCaption).
+  if (level === 'hidden' || level === 'first') return null
   const name = { firstName: person.firstName ?? '', lastName: person.lastName ?? '' }
   if (level === 'name') return { level, ...name }
   if (level === 'profile') return { level, ...name, study: person.major ?? '', linkedin: person.linkedin ?? '' }
@@ -863,20 +912,34 @@ export const mayPickPortrait = (
       : !!person.team && groups.includes(person.team) && !groups.includes('board')))
 
 export interface PortraitCaption {
+  /** '' when the member chose `hidden`: the portrait then shows nothing below it. */
   name: string
   study: string
   linkedin: string
+  /** Whether a teamlead portrait (leadPortraits) may show its teamlead line. */
+  showLead: boolean
 }
 
 /**
- * What stands below a member's portrait on the Community page: name, study programme and LinkedIn, as far as the
- * profile has them, or null without a name. Every member who has a portrait appears by name, whatever their level for
- * other public pages (decided 2026-12-18). Mail and phone never leave.
+ * What stands below a member's portrait on the Community page, by the member's level (MEMBER_PUBLIC_LEVELS, default
+ * `full`, decided with Siri on 2026-12-19): `full` name, study programme and LinkedIn as far as the profile has them,
+ * `first` only the first name, `hidden` nothing (an empty name, so the page also leaves out the teamlead line). Null
+ * without a name to show. Mail and phone never leave.
  */
-export function portraitCaption(person: Pick<Partial<PersonFields>, 'firstName' | 'lastName' | 'major' | 'linkedin'>): PortraitCaption | null {
+export function portraitCaption(
+  person: Pick<Partial<PersonFields>, 'firstName' | 'lastName' | 'major' | 'linkedin' | 'publicTeamlead'> & {
+    publicLevel?: string
+  },
+): PortraitCaption | null {
+  const level = storedPublicLevel(person.publicLevel, 'member')
+  if (level === 'hidden') return { name: '', study: '', linkedin: '', showLead: false }
+  if (level === 'first') {
+    const name = (person.firstName ?? '').trim()
+    return name ? { name, study: '', linkedin: '', showLead: person.publicTeamlead === true } : null
+  }
   const name = `${person.firstName ?? ''} ${person.lastName ?? ''}`.trim()
   if (!name) return null
-  return { name, study: studyName(person.major ?? ''), linkedin: person.linkedin ?? '' }
+  return { name, study: studyName(person.major ?? ''), linkedin: person.linkedin ?? '', showLead: true }
 }
 
 /** Study programmes members type in several ways, each with the one name the website shows. */
@@ -1161,17 +1224,17 @@ export function groupPeople<T extends ListedPerson>(
 ): { key: string; people: T[] }[] {
   const sorted = [...people].sort(byName)
   if (grouping === 'alpha') return [{ key: 'all', people: sorted }]
-  const keyOf = (person: T): string => {
-    if (grouping === 'kind') return person.kind
-    if (person.kind === 'member') return person.position === 'board' ? 'board' : person.team || 'noTeam'
-    return person.kind
+  // Board members stand under the board and, when they have one, in their team too (decided 2026-12-19).
+  const keysOf = (person: T): string[] => {
+    if (grouping === 'kind') return [person.kind]
+    if (person.kind !== 'member') return [person.kind]
+    if (person.position === 'board') return person.team ? ['board', person.team] : ['board']
+    return [person.team || 'noTeam']
   }
   const order = grouping === 'kind' ? [...PERSON_KINDS] : ['board', ...teamOrder, 'noTeam', 'alumni', 'external']
   const groups = new Map<string, T[]>()
-  for (const person of sorted) {
-    const key = keyOf(person)
-    groups.set(key, [...(groups.get(key) ?? []), person])
-  }
+  for (const person of sorted)
+    for (const key of keysOf(person)) groups.set(key, [...(groups.get(key) ?? []), person])
   const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : order.length)
   return [...groups.entries()].sort(([a], [b]) => rank(a) - rank(b)).map(([key, list]) => ({ key, people: list }))
 }

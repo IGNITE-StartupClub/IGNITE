@@ -240,12 +240,12 @@ test('splitName takes the first word as first name and the rest as last name', (
   assert.deepEqual(splitName('Noah'), { firstName: 'Noah', lastName: '' })
 })
 
-test('showsTeamChoice asks members without a team and on request, but never the board', () => {
+test('showsTeamChoice asks members without a team and on request, the board only on request', () => {
   assert.equal(showsTeamChoice(false, false, false), true)
   assert.equal(showsTeamChoice(true, false, false), false)
   assert.equal(showsTeamChoice(true, false, true), true)
   assert.equal(showsTeamChoice(false, true, false), false)
-  assert.equal(showsTeamChoice(false, true, true), false)
+  assert.equal(showsTeamChoice(false, true, true), true)
 })
 
 test('parseProfile needs both names and a real team', () => {

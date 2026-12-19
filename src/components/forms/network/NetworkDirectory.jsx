@@ -79,7 +79,9 @@ function filtersFromUrl() {
 function cardLines(person, lookups, copy) {
   const org = person.organizationId ? lookups.orgs[person.organizationId]?.name : ''
   if (person.kind === 'member') {
-    const team = person.position === 'board' ? copy.positions.board : (lookups.teams[person.team]?.name ?? '')
+    // Board members belong to a team too: "Vorstand · Marketing" (decided 2026-12-19).
+    const teamName = lookups.teams[person.team]?.name ?? ''
+    const team = person.position === 'board' ? [copy.positions.board, teamName].filter(Boolean).join(' · ') : teamName
     return [team, person.major]
   }
   const work = [person.headline, org].filter(Boolean).join(' · ')

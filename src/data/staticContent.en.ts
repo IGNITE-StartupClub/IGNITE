@@ -1916,7 +1916,6 @@ export const memberArea = {
         photo: 'Profile photo',
         team: 'Team',
         noTeam: 'No team',
-        boardTeam: 'The board works across all teams.',
         teamHint: 'An admin adds you to Relations & Cooperations and Finance & Legal, because these teams keep the CRM.',
         teamLocked: 'admins only',
         position: 'Function',
@@ -1990,6 +1989,18 @@ export const memberArea = {
         portraitNone: 'None',
         // {number} is replaced.
         portraitOption: 'Photo {number}',
+        // Active members (decided with Siri on 2026-12-19): the level sets what stands below their Community portrait.
+        memberPublicLevels: { full: 'Default', first: 'First name only', hidden: 'Not visible' },
+        memberPublicLevelHints: {
+          full: 'Full name, study programme, LinkedIn (if entered) and, as a team lead, that role.',
+          first: 'Only the first name. As a team lead you can still show the role.',
+          hidden: 'Nothing stands below the photo.',
+        },
+        memberPublicHint:
+          'What stands below this person’s photo on the Community page. Default applies until the person chooses otherwise. Email and phone never appear publicly.',
+        memberPublicHintOwn:
+          'What stands below your photo on the Community page. Default applies until you choose otherwise. Email and phone never appear publicly.',
+        publicTeamlead: 'Still show the team lead role',
         publicText: 'Info text for the website',
         publicTextHint: 'At most 500 characters, in the third person or as a short introduction.',
         publicNote: 'How was consent given?',
