@@ -495,12 +495,11 @@ export async function portraitCaptions(): Promise<Record<string, PortraitCaption
   return Object.fromEntries(
     docs.flatMap((doc) => {
       const account = byId.get(memberIdOf(doc._id) ?? '')
-      // The name as the member entered it, never the fallback from their address.
+      // The name the Netzwerk and the portrait dialog show, so whoever assigned the portrait saw this very name.
       const caption =
         account &&
         portraitCaption({
-          firstName: account.firstName,
-          lastName: account.lastName,
+          ...accountNames(account),
           major: unlock(doc.major, doc._id, 'major'),
           linkedin: unlock(doc.linkedin, doc._id, 'linkedin'),
         })
