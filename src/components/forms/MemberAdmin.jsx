@@ -1,8 +1,8 @@
 /**
  * Member management for admins (React island): a table of all members with search, filter, CSV export and paging,
  * an "add member" dialog, a position and a team select and an actions menu per row. Posts { action, email, role?, team?,
- * position?, locale } to /api/members/admin and shows the member list the API returns after each action. The board has
- * no team, so its team select is locked.
+ * position?, locale } to /api/members/admin and shows the member list the API returns after each action. Board members
+ * belong to a team too, as ordinary members of it (decided 2026-12-19).
  * Props: copy (memberArea.admin.manager), initialMembers (memberSummary objects), teams (team id → name), currentEmail
  * (the signed-in admin, whose own row has no actions), locale ('de' | 'en'), now (render time in ms, so server and
  * browser print the same relative times). Owners look like any admin here: the API refuses changes to them (409 'owner') with a neutral
@@ -281,7 +281,6 @@ export default function MemberAdmin({ copy, initialMembers, teams, currentEmail,
               {pageMembers.map((member) => {
                 const status = memberStatus(member)
                 const isSelf = member.email === currentEmail
-                const board = member.position === 'board'
                 const youMark = isSelf && <span className="font-normal text-fg-muted"> ({copy.you})</span>
                 return (
                   <tr key={member.email} className="border-t border-border transition-colors hover:bg-bg-subtle">
@@ -322,10 +321,10 @@ export default function MemberAdmin({ copy, initialMembers, teams, currentEmail,
                         aria-label={fill(copy.teamOf, { email: member.email })}
                         className={`${SELECT} h-8 text-xs`}
                         value={member.team}
-                        disabled={busy || board}
+                        disabled={busy}
                         onChange={(e) => run({ action: 'team', email: member.email, team: e.target.value })}
                         teams={teams}
-                        empty={board ? copy.allTeams : copy.noTeam}
+                        empty={copy.noTeam}
                       />
                     </td>
                     <td

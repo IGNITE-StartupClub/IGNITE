@@ -3,7 +3,8 @@
  * Team portraits grouped by team: the board, then the teams in openTeams order. Each team is a row with its name and
  * intro to the right of the photos from lg on and above them below that; the board has no intro. The last team's grid ends with
  * a tile that links to the join page. Teamleads (leadPortraits) are named as such below their photo.
- * Name, study programme and LinkedIn stand below the photo of whoever agreed to that in their profile. The photos
+ * Below the photo of every member who picked it stands what their level allows (portraitCaption, default `full`: name,
+ * study programme and LinkedIn; `first`: first name; `hidden`: nothing, also no teamlead line). The photos
  * themselves have an empty alt text. They are plain files instead of <Image>, because the page renders per request and
  * <Image> would then convert each photo in a function call.
  * Props: captions (portraitCaptions, by portrait number). Data: subscribePage, openTeams and memberArea.network.directory.groupNames via getCopy(), portraitTeams for the grouping.
@@ -42,7 +43,9 @@ const groups = groupPortraits(photos, portraitTeams, [BOARD_GROUP, ...openTeams.
         <div class="grid grid-cols-3 content-start gap-2 sm:grid-cols-4 sm:gap-4">
           {portraits.map(({ number, file }) => {
             const caption = captions[number]
-            const isLead = leadPortraits.includes(number)
+            // A member who chose `hidden` (empty name) shows nothing, also no teamlead line; `first` only with consent.
+            const isLead = leadPortraits.includes(number) && (caption ? caption.showLead : true)
+            const named = caption?.name ? caption : undefined
             return (
               <figure class="min-w-0">
                 <img
@@ -54,23 +57,23 @@ const groups = groupPortraits(photos, portraitTeams, [BOARD_GROUP, ...openTeams.
                   decoding="async"
                   class="aspect-[6/7] w-full rounded-card object-cover"
                 />
-                {(caption || isLead) && (
+                {(named || isLead) && (
                   <figcaption class="mt-2 hyphens-auto break-words text-sm leading-snug">
-                    {caption?.linkedin ? (
+                    {named?.linkedin ? (
                       <a
-                        href={caption.linkedin}
+                        href={named.linkedin}
                         target="_blank"
                         rel="noopener noreferrer"
-                        aria-label={subscribePage.linkedinLabel.replace('{name}', () => caption.name)}
+                        aria-label={subscribePage.linkedinLabel.replace('{name}', () => named.name)}
                         class="font-semibold hover:text-accent-text"
                       >
-                        {caption.name}&nbsp;<Icon name="ion:logo-linkedin" class="inline-block size-4 align-[-0.15em]" aria-hidden="true" />
+                        {named.name}&nbsp;<Icon name="ion:logo-linkedin" class="inline-block size-4 align-[-0.15em]" aria-hidden="true" />
                       </a>
                     ) : (
-                      caption && <span class="font-semibold">{caption.name}</span>
+                      named && <span class="font-semibold">{named.name}</span>
                     )}
                     {isLead && <span class="block text-caption text-accent">{subscribePage.leadLabel}</span>}
-                    {caption?.study && <span class="block text-caption text-fg-muted">{caption.study}</span>}
+                    {named?.study && <span class="block text-caption text-fg-muted">{named.study}</span>}
                   </figcaption>
                 )}
               </figure>

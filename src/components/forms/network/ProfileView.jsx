@@ -387,7 +387,7 @@ export default function ProfileView({ person, ctx, headingId, actions }) {
             {isMember && (
               <Section title={p.ignite}>
                 <dl className="m-0">
-                  <Fact label={p.team}>{person.position === 'board' ? copy.positions.board : team?.name}</Fact>
+                  <Fact label={p.team}>{team?.name}</Fact>
                   <Fact label={p.division}>{team?.division ? copy.divisions[team.division] : ''}</Fact>
                   <Fact label={p.position}>{copy.positions[person.position]}</Fact>
                   <Fact label={p.memberSince}>{monthLabel(person.memberSince)}</Fact>
@@ -498,7 +498,9 @@ export default function ProfileView({ person, ctx, headingId, actions }) {
           {person.publicLevel && person.publicLevel !== 'hidden' && (
             <span>
               {fill(p.publicStatus, {
-                level: copy.form.publicLevels[person.publicLevel],
+                level: (person.kind === 'member' ? copy.form.memberPublicLevels : copy.form.publicLevels)[
+                  person.publicLevel
+                ],
                 date: dateLabel(person.publicConsent?.at ?? person.changedAt),
               })}
             </span>

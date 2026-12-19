@@ -22,8 +22,8 @@
  * a private task opens that task.
  * Props: copy (memberArea.tasks.workspace plus teams, team id → name, and problems of the quick add), initialState
  * ({ revision, projects, templates, members, privateTasks }), events (public events with `day`, `endDay`, `time`),
- * eventsComplete, me (member id), named (has entered a name), admin, board (the board works across teams, so it is not
- * asked for one), teamlead (sees the Team-Check), locale, today (YYYY-MM-DD, Berlin), birthdays ([{ memberId, monthDay }]
+ * eventsComplete, me (member id), named (has entered a name), admin, board (the board is not asked for a team, but may set
+ * one with "Als mein Team festlegen"), teamlead (sees the Team-Check), locale, today (YYYY-MM-DD, Berlin), birthdays ([{ memberId, monthDay }]
  * of active members, MM-DD), networkPath (the Netzwerk page, whose #m-<id> opens a profile).
  * Styles: ./forms.css plus Tailwind utilities.
  */
@@ -641,7 +641,7 @@ export default function TaskWorkspace({ copy, initialState, events, eventsComple
   const newTeam = teamFiltered ? filter : myTeam
   const screenTeam = teamFiltered ? filter : ''
   const askTeam = hasName && !myTeam && !teamLater && !board
-  const offerTeam = filter !== myTeam && !board
+  const offerTeam = filter !== myTeam
   const ledOpen = myProjects(projects, me)
   const projectCount = projects.filter((project) => !project.archived && project.type !== 'task').length
   const deadlines = useMemo(() => projectDeadlines(projects), [projects])

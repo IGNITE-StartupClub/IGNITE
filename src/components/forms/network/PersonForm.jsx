@@ -18,6 +18,7 @@ import {
   mayPickPortrait,
   OPEN_FOR,
   PERSON_RELATIONS,
+  MEMBER_PUBLIC_LEVELS,
   PUBLIC_LEVELS,
   QUESTIONS,
   similarPeople,
@@ -66,6 +67,7 @@ const EMPTY = {
   portrait: '',
   publicText: '',
   publicNote: '',
+  publicTeamlead: false,
 }
 
 const PUBLIC = ['publicLevel', 'publicText', 'publicNote']
@@ -94,7 +96,10 @@ function fieldsFor(kind, account, care = false) {
       'email',
       'phone',
       'portrait',
-      ...PUBLIC,
+      // Members have levels of their own and no infotext (network.ts MEMBER_PUBLIC_LEVELS).
+      'publicLevel',
+      'publicNote',
+      'publicTeamlead',
     ]
   const base = [
     'firstName',
@@ -500,13 +505,12 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
           <>
             <Group title={f.sections.ignite}>
               <div className="form-row">
-                <Field id={`${id}-team`} label={f.team} hint={person?.position === 'board' ? f.boardTeam : f.teamHint}>
+                <Field id={`${id}-team`} label={f.team} hint={f.teamHint}>
                   <select
                     id={`${id}-team`}
                     className="input"
                     value={values.team}
                     onChange={set('team')}
-                    disabled={person?.position === 'board'}
                   >
                     <option value="">{f.noTeam}</option>
                     {teams.map((team) => (
@@ -774,9 +778,22 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
           </details>
         )}
 
-        <Group title={f.sections.public} hint={decides ? (own ? f.publicHintOwn : f.publicHint) : f.decidedByOwner}>
+        <Group
+          title={f.sections.public}
+          hint={
+            !decides
+              ? f.decidedByOwner
+              : kind === 'member'
+                ? own
+                  ? f.memberPublicHintOwn
+                  : f.memberPublicHint
+                : own
+                  ? f.publicHintOwn
+                  : f.publicHint
+          }
+        >
           <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label={f.sections.public}>
-            {PUBLIC_LEVELS.map((level) => (
+            {(kind === 'member' ? MEMBER_PUBLIC_LEVELS : PUBLIC_LEVELS).map((level) => (
               <label key={level} className={`choice items-start ${!decides ? 'choice-disabled' : ''}`}>
                 <input
                   type="radio"
@@ -786,8 +803,10 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
                   onChange={() => setValue('publicLevel', level)}
                 />
                 <span>
-                  {f.publicLevels[level]}
-                  <span className="block text-sm text-fg-muted">{f.publicLevelHints[level]}</span>
+                  {(kind === 'member' ? f.memberPublicLevels : f.publicLevels)[level]}
+                  <span className="block text-sm text-fg-muted">
+                    {(kind === 'member' ? f.memberPublicLevelHints : f.publicLevelHints)[level]}
+                  </span>
                 </span>
               </label>
             ))}
@@ -827,7 +846,19 @@ export default function PersonForm({ dialogRef, person, ctx, initialOrg = '', on
               </div>
             </fieldset>
           )}
-          {(values.publicLevel === 'text' || values.publicLevel === 'full') &&
+          {kind === 'member' && values.publicLevel === 'first' && person?.position === 'teamlead' && (
+            <label className={`choice ${!decides ? 'choice-disabled' : ''}`}>
+              <input
+                type="checkbox"
+                checked={values.publicTeamlead}
+                disabled={!decides}
+                onChange={(e) => setValue('publicTeamlead', e.target.checked)}
+              />
+              {f.publicTeamlead}
+            </label>
+          )}
+          {kind !== 'member' &&
+            (values.publicLevel === 'text' || values.publicLevel === 'full') &&
             area('publicText', { maxLength: 500, rows: 3, hint: f.publicTextHint })}
           {values.publicLevel !== 'hidden' &&
             !own &&
