@@ -1533,6 +1533,7 @@ export const memberArea = {
         'read the network as you see it, with contact details and notes as far as you may see them',
         'change your profile and, as a teamlead or on the board, enter contacts, conversations, organisations and events',
         'as a teamlead or on the board, prepare and publish the startup week on the website',
+        'as a teamlead or on the board, call off Weeklys and add or delete extra dates in the calendar',
       ],
       cannot: 'The app may not',
       cannotItems: [

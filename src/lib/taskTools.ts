@@ -242,7 +242,7 @@ export function taskTools(me: string, store: TaskToolStore, now: () => number = 
       name: 'upcoming_events',
       title: 'Kommende Events',
       description:
-        'Die kommenden Events des Clubs, das nächste zuerst, auch die eigenen Events aus den Aufgaben (own). project_id ist das Planungsprojekt, falls es eines gibt, bei einem eigenen Event das Event selbst. Ohne Uhrzeit sind start und end Tage (YYYY-MM-DD), ohne feste Endzeit ist end null.',
+        'Die kommenden Events des Clubs, das nächste zuerst, auch die eigenen Events aus den Aufgaben (own). project_id ist das Planungsprojekt, falls es eines gibt, bei einem eigenen Event das Event selbst. Weeklys stehen nur in club_calendar. Ohne Uhrzeit sind start und end Tage (YYYY-MM-DD), ohne feste Endzeit ist end null.',
       inputSchema: schema({}),
       annotations: READ,
       run: async () => {

@@ -14,8 +14,6 @@ export interface EventSeries {
   time: string
   minutes: number
   location: string | null
-  /** Dates that do not take place. */
-  skip: string[]
 }
 
 const WEEKS_AHEAD = 8
@@ -27,16 +25,25 @@ export function berlinMoment(day: string, time: string): Date {
   return new Date(asUtc - (shownInBerlin - asUtc))
 }
 
+/** Whether the series has a date on this day, called off or not. */
+export const isSeriesDay = (series: EventSeries, day: string): boolean =>
+  day >= series.firstDay && daysBetween(series.firstDay, day) % 7 === 0
+
 /**
- * The dates from `today` on. A date gives way to a similar event of that day in `listed`, for example an Open Weekly in
+ * The dates from `today` on without those in `cancelled`. A date gives way to a similar event of that day in `listed`, for example an Open Weekly in
  * Luma, because that entry has the real page and the same meeting must not show twice.
  */
-export function seriesDates(series: EventSeries, today: string, listed: { title: string; startAt: Date }[]): TaskEvent[] {
+export function seriesDates(
+  series: EventSeries,
+  today: string,
+  listed: { title: string; startAt: Date }[],
+  cancelled: string[],
+): TaskEvent[] {
   const weeksGone = Math.max(0, Math.ceil(daysBetween(series.firstDay, today) / 7))
   const inCalendar = (day: string) =>
     listed.some((event) => berlinDay(event.startAt.getTime()) === day && similarTitles(event.title, series.title))
   return Array.from({ length: WEEKS_AHEAD }, (_, week) => addDays(series.firstDay, (weeksGone + week) * 7))
-    .filter((day) => !series.skip.includes(day) && !inCalendar(day))
+    .filter((day) => !cancelled.includes(day) && !inCalendar(day))
     .map((day) => {
       const startAt = berlinMoment(day, series.time)
       return {
