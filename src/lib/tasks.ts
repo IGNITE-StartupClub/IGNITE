@@ -833,7 +833,7 @@ export function fitsItsKind(fields: ProjectFields, planning: boolean): boolean {
   return !fields.luma && !fields.coverUrl && !fields.endDue && !fields.endTime
 }
 
-/** One entry of the calendar: a public event (Luma, hand-listed) or an own event, which is a project without a public event. */
+/** One entry of the calendar: a public event (Luma, hand-listed), a club date or an own event, which is a project without a public event. */
 export interface CalendarEvent {
   /** The public event's id, or the project's for own events. */
   id: string
@@ -845,7 +845,7 @@ export interface CalendarEvent {
   location: string | null
   url: string
   coverUrl: string | null
-  source: 'luma' | 'external' | 'series' | 'own'
+  source: 'luma' | 'external' | 'series' | 'club' | 'own'
 }
 
 /** Lower case without accents or punctuation, so "Founder-Talk!" and "founder talk" compare equal. */

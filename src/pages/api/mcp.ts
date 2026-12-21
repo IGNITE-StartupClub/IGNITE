@@ -1,6 +1,9 @@
 export const prerender = false
 
 import type { APIRoute } from 'astro'
+import { weekly } from '../../data/eventSeries'
+import { addClubEvent, cancelledWeeklys, removeClubEvent, setWeeklys } from '../../lib/clubCalendarStore'
+import { clubCalendarTools, type ClubCalendarStore } from '../../lib/clubCalendarTools'
 import { bearerChallenge, mcpResource } from '../../lib/connections'
 import { connectedMember } from '../../lib/connectionsStore'
 import { handleMessage, isAllowedOrigin, isSupportedVersion } from '../../lib/mcp'
@@ -18,10 +21,19 @@ import {
   savePerson,
 } from '../../lib/networkStore'
 import { networkTools, writesForOthers, type NetworkToolStore } from '../../lib/networkTools'
+import { withOwnEvents } from '../../lib/ownEvents'
 import { publishDraft, saveDraft, storedWeeks } from '../../lib/startupWeekStore'
 import { startupWeekTools } from '../../lib/startupWeekTools'
 import { loadTaskEvents } from '../../lib/taskEvents'
-import { addTask, createProject, sessionActor, sharedWorkspace, updateTask, type TaskActor } from '../../lib/tasksStore'
+import {
+  addTask,
+  createProject,
+  eventProjects,
+  sessionActor,
+  sharedWorkspace,
+  updateTask,
+  type TaskActor,
+} from '../../lib/tasksStore'
 import { taskTools, type TaskToolStore } from '../../lib/taskTools'
 import { logError } from '../../lib/errorLog'
 
@@ -50,6 +62,17 @@ const toolStore = (actor: TaskActor, team: string): TaskToolStore => ({
     if (created === 'duplicate') throw new Error('A single task has no event, so it cannot be a duplicate')
     return created.id
   },
+})
+
+const calendarStore = (memberId: string): ClubCalendarStore => ({
+  calendar: async () => {
+    const [{ events, complete }, projects] = await Promise.all([loadTaskEvents('de'), eventProjects()])
+    return { events: withOwnEvents(events, projects), complete }
+  },
+  cancelled: cancelledWeeklys,
+  setWeeklys: (days, takesPlace) => setWeeklys(days, takesPlace, memberId),
+  addEvent: (fields) => addClubEvent(fields, memberId),
+  removeEvent: removeClubEvent,
 })
 
 // Every right is checked again in the store, with the same viewer as the Netzwerk tab.
@@ -93,6 +116,7 @@ export const ALL: APIRoute = async ({ request, url }) => {
     const tools = [
       ...taskTools(actor.id, toolStore(actor, member.team ?? '')),
       ...networkTools(viewer, networkToolStore(viewer)),
+      ...clubCalendarTools(weekly, writesForOthers(viewer), calendarStore(viewer.id)),
       ...(writesForOthers(viewer)
         ? startupWeekTools({
             weeks: storedWeeks,
