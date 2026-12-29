@@ -113,10 +113,16 @@ const AUDIT_TTL_SECONDS = 365 * 24 * 3600
 /** How long a sent code is kept for the rate limits in /api/members/code. */
 export const CODE_RETENTION_SECONDS = 3600
 
+/**
+ * Vercel suspends an instance between requests, and the other side may close its connections meanwhile. A connection
+ * idle for longer is replaced before the next query uses it.
+ */
+const MAX_IDLE_MS = 60_000
+
 let connecting: Promise<MongoClient> | null = null
 
 async function connect(): Promise<MongoClient> {
-  const client = new MongoClient(process.env.MONGODB_URI!)
+  const client = new MongoClient(process.env.MONGODB_URI!, { maxIdleTimeMS: MAX_IDLE_MS })
   await client.connect()
   const db = client.db(process.env.MONGODB_DB!)
   setUpInBackground('members', () => Promise.all([
